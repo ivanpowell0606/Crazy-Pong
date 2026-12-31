@@ -2521,15 +2521,8 @@ function update(dt) {
 
   // Power-up movement & collection
   powerups = powerups.filter(pu => {
-    pu.age += dt;
-    pu.cx  += pu.vx * dt;
-    pu.cy  += pu.vy * dt;
-    if (pu.cx - PU_R < 0)               { pu.cx = PU_R;               pu.vx =  Math.abs(pu.vx); }
-    if (pu.cx + PU_R > W)               { pu.cx = W - PU_R;           pu.vx = -Math.abs(pu.vx); }
-    if (pu.cy - PU_R < PU_WALL_PAD)     { pu.cy = PU_WALL_PAD + PU_R; pu.vy =  Math.abs(pu.vy); }
-    if (pu.cy + PU_R > H - PU_WALL_PAD) { pu.cy = H - PU_WALL_PAD - PU_R; pu.vy = -Math.abs(pu.vy); }
-    const dx = ball.x - pu.cx, dy = ball.y - pu.cy;
-    if (dx*dx + dy*dy < (BALL_R + PU_R) * (BALL_R + PU_R)) {
+    movePowerup(pu, dt);
+    if (ballTouches(pu)) {
       spawnParticles(pu.cx, pu.cy, PU_COLORS[pu.type], 16);
       applyPowerup(pu.type, lastHitter);
       return false;
@@ -2675,6 +2668,21 @@ function drawUnstick() {
   cx.beginPath(); cx.moveTo(11, 0); cx.lineTo(tip - 8, 0); cx.stroke();
   cx.beginPath(); cx.moveTo(tip, 0); cx.lineTo(tip - 11, -6); cx.lineTo(tip - 11, 6); cx.closePath(); cx.fill();
   cx.restore();
+}
+
+// ── Power-up motion (shared by the real game and the Tricky bot's predictions) ──
+function movePowerup(pu, dt) {
+  pu.age += dt;
+  pu.cx  += pu.vx * dt;
+  pu.cy  += pu.vy * dt;
+  if (pu.cx - PU_R < 0)               { pu.cx = PU_R;               pu.vx =  Math.abs(pu.vx); }
+  if (pu.cx + PU_R > W)               { pu.cx = W - PU_R;           pu.vx = -Math.abs(pu.vx); }
+  if (pu.cy - PU_R < PU_WALL_PAD)     { pu.cy = PU_WALL_PAD + PU_R; pu.vy =  Math.abs(pu.vy); }
+  if (pu.cy + PU_R > H - PU_WALL_PAD) { pu.cy = H - PU_WALL_PAD - PU_R; pu.vy = -Math.abs(pu.vy); }
+}
+function ballTouches(pu) {
+  const dx = ball.x - pu.cx, dy = ball.y - pu.cy;
+  return dx*dx + dy*dy < (BALL_R + PU_R) * (BALL_R + PU_R);
 }
 
 // ── Power-up: spawn ───────────────────────────────────────────────────────────
@@ -2962,9 +2970,12 @@ function predictBallX() {
 // Plays every shot forward using the game's own physics (walls, curve, spinning
 // asteroids and the shove an asteroid gets when hit), then picks the return that
 // is hardest to read. It also shows the opposite angle until the last moment.
-const TRICKY_READ_FRAMES = 20;   // time it needs to read your shot (lower = harder)
+const TRICKY_READ_FRAMES = 30;   // time it needs to read your shot (lower = harder)
 const TRICKY_REL_MAX     = 0.86; // furthest from paddle centre it dares to hit
 const TRICKY_REL_STEP    = 0.04;
+const TRICKY_ROCK_BONUS  = 70;   // how much it likes bouncing a shot off an asteroid
+const TRICKY_COMBO_BONUS = 130;  // extra for each further asteroid the same shot bounces off
+const TRICKY_PU_BONUS    = 70;   // how much it likes picking up a power-up on the way
 const TRICKY_ACCEL       = 1.1;  // how quickly the paddle speeds up and slows down (lower = smoother)
 const TRICKY_PLAYER_LAG  = 9;    // frames a player needs to react to a bounce
 
@@ -2976,18 +2987,21 @@ function resetTricky() {
 const copyObstacle = o => ({ ...o, trail: [] });
 
 // Runs the real physics on copies until the ball reaches a paddle line.
-// start: { x, y, vx, vy, speed, spin, decay, hitter, obs }
+// start: { x, y, vx, vy, speed, spin, decay, hitter, obs, pus? }
 function simulateBall(start, dt, maxFrames, onFrame) {
   const saved = [ball, velX, velY, ballSpeed, curveSpin, curveDecayRate, lastHitter, obstacles];
   const bounces = [], path = [{ x: start.x, y: start.y }];
   let end = null, n = 0;
+  let pus = (start.pus || []).map(pu => ({ ...pu }));
+  const got = []; // power-ups the ball picks up on the way
   try {
     ball = { x: start.x, y: start.y }; velX = start.vx; velY = start.vy;
     ballSpeed = start.speed; curveSpin = start.spin; curveDecayRate = start.decay;
     lastHitter = start.hitter; obstacles = start.obs.map(copyObstacle);
     const onWall = () => { flipCurve(); bounces.push({ n, type: 'wall', x: ball.x, y: ball.y }); };
     let rockAt = -9; // one knock can touch for a few frames; count it once
-    const onRock = o => { if (n - rockAt > 3) bounces.push({ n, type: 'rock', x: ball.x, y: ball.y, verts: o.verts }); rockAt = n; };
+    const onRock = o => { const prev = bounces[bounces.length - 1];
+      if (n - rockAt > 3 || !prev || prev.id !== obstacles.indexOf(o)) bounces.push({ n, type: 'rock', x: ball.x, y: ball.y, verts: o.verts, id: obstacles.indexOf(o) }); rockAt = n; };
     while (!end && n < maxFrames) {
       n++;
       for (const o of obstacles) {
@@ -2999,11 +3013,16 @@ function simulateBall(start, dt, maxFrames, onFrame) {
       moveBall(dt, onWall, onRock);
       if (curveSpin !== 0) bendBall(dt);
       path.push({ x: ball.x, y: ball.y });
+      pus = pus.filter(pu => {
+        movePowerup(pu, dt);
+        if (ballTouches(pu)) { got.push(pu); return false; }
+        return pu.age < PU_LIFETIME;
+      });
       if (velY < 0 && ball.y - BALL_R <= paddleT.y + PADDLE_H) end = 'top';
       else if (velY > 0 && ball.y + BALL_R >= paddleB.y) end = 'bottom';
       if (onFrame) onFrame(n, bounces);
     }
-    return { end, frames: n, x: ball.x, bounces, path, obs: obstacles };
+    return { end, frames: n, x: ball.x, bounces, path, got, obs: obstacles, pus };
   } finally {
     [ball, velX, velY, ballSpeed, curveSpin, curveDecayRate, lastHitter, obstacles] = saved;
   }
@@ -3029,7 +3048,7 @@ function tryShot(rel, hit, dt) {
     x: hit.x, y: paddleB.y - BALL_R, speed,
     vx: speed * Math.sin(rel*1.1), vy: -speed * Math.cos(rel*1.1),
     spin: curve ? rel * PU_CURVE_FORCE * (power ? 1.65 : 1) : 0,
-    decay: curveDecayRate, hitter: 'bottom', obs: hit.obs,
+    decay: curveDecayRate, hitter: 'bottom', obs: hit.obs, pus: hit.pus,
   };
   // Pretend opponent: chases where the ball looks headed, fooled until each
   // bounce happens and a little slow to react to it.
@@ -3047,14 +3066,20 @@ function tryShot(rel, hit, dt) {
     opp += clamp(guess - opp, -step, step);
   });
   shot.rel = rel;
-  const rocks = shot.bounces.filter(b => b.type === 'rock').length;
-  const walls = shot.bounces.length - rocks;
-  shot.kind = rocks ? 'rock' : walls ? 'bank' : 'straight';
+  const walls = shot.bounces.filter(b => b.type === 'wall').length;
+  const rocks = new Set(shot.bounces.filter(b => b.type === 'rock').map(b => b.id)).size; // different asteroids
+  shot.rocks = rocks;
+  shot.kind = rocks > 1 ? 'combo' : rocks ? 'rock' : walls ? 'bank' : 'straight';
   if (shot.end !== 'top') { shot.score = -120; return shot; } // comes back at us
   const miss = Math.abs(shot.x - opp) - oppW/2 - BALL_R;       // > 0 beats the pretend opponent
   const bent = firstGuess === null ? 0 : Math.abs(shot.x - firstGuess);
   shot.score = clamp(miss, -70, 60) + Math.min(bent, 200) * 0.12
-             + Math.min(rocks, 2) * 24 + Math.min(walls, 2) * 10;
+             + (rocks ? TRICKY_ROCK_BONUS + (rocks - 1) * TRICKY_COMBO_BONUS : 0) + Math.min(walls, 2) * 10;
+  for (const pu of shot.got) {
+    // Worth less if that effect is already running
+    const running = pu.type === 'shrink' ? activeEffects.top.shrunk : pu.type === 'reverse' ? activeEffects.top.reversed : eff[pu.type];
+    shot.score += running > time ? TRICKY_PU_BONUS / 3 : TRICKY_PU_BONUS;
+  }
   return shot;
 }
 
@@ -3070,12 +3095,20 @@ function planTrickShot(hit, dt, move) {
   const pw = paddleWAfter(false, hit.frames * dt), now = paddleB.x + getPaddleW(false)/2;
   const curve = activeEffects.bottom.curve > hit.frames * dt;
   const shots = [];
-  for (let rel = -TRICKY_REL_MAX; rel <= TRICKY_REL_MAX + 0.001; rel += TRICKY_REL_STEP) {
-    if (curve && Math.abs(rel) < 0.25) continue; // the game curves these at random
+  const consider = rel => {
+    if (Math.abs(rel) > TRICKY_REL_MAX + 0.001) return;
+    if (curve && Math.abs(rel) < 0.25) return; // the game curves these at random
     const at = hit.x - rel * pw/2;
-    if (at < pw/2 || at > W - pw/2) continue;
-    if (glideFrames(at - now, move, dt) > hit.frames - 2) continue;
+    if (at < pw/2 || at > W - pw/2) return;
+    if (glideFrames(at - now, move, dt) > hit.frames - 2) return;
     shots.push(aimShot(rel, hit, dt, pw));
+  };
+  for (let rel = -TRICKY_REL_MAX; rel <= TRICKY_REL_MAX + 0.001; rel += TRICKY_REL_STEP) consider(rel);
+  // Combos need a precise angle, so look closer around every shot that finds an asteroid
+  if (hit.obs.length > 1) {
+    for (const s of shots.filter(s => s.bounces.some(b => b.type === 'rock')))
+      for (const d of [-0.5, -0.25, 0.25]) consider(s.rel + d * TRICKY_REL_STEP);
+    shots.sort((a, b) => a.rel - b.rel);
   }
   let best = null, bestScore = -Infinity;
   const last = tricky.lastShot;
@@ -3118,7 +3151,7 @@ function trickyTarget(dt, ps) {
 
   const seen = simulateBall({
     x: ball.x, y: ball.y, vx: velX, vy: velY, speed: ballSpeed, spin: curveSpin,
-    decay: curveDecayRate, hitter: lastHitter, obs: obstacles,
+    decay: curveDecayRate, hitter: lastHitter, obs: obstacles, pus: powerups,
   }, t.dt, 400);
   t.path = seen;
   if (t.wait > 0) { t.wait -= dt; return home; }
@@ -3133,7 +3166,14 @@ function trickyTarget(dt, ps) {
     const old = t.plan, drift = Math.abs(old.hitX - seen.x);
     if (drift > 40) t.plan = null;
     else if (drift > (old.go && seen.frames < 14 ? 1 : 6) || (old.age += dt) > 10) {
-      const again = aimShot(old.rel, seen, t.dt, paddleWAfter(false, seen.frames * t.dt));
+      const pw = paddleWAfter(false, seen.frames * t.dt);
+      let again = aimShot(old.rel, seen, t.dt, pw);
+      // The shot slipped (say, it would now miss an asteroid): nudge the angle to get it back
+      if (again.score < old.picked - 40) for (const d of [-0.01, 0.01, -0.02, 0.02, -0.035, 0.035]) {
+        if (Math.abs(old.rel + d) > TRICKY_REL_MAX) continue;
+        const near = aimShot(old.rel + d, seen, t.dt, pw);
+        if (near.score > again.score + 20) again = near;
+      }
       Object.assign(again, { go: old.go, picked: old.picked, bluff: old.bluff, fake: old.fake, rethought: old.rethought });
       if (Math.abs(again.at - old.at) < 6 && seen.frames >= 14) again.at = old.at; // ignore tiny corrections until the end
       const bad = !old.go && !old.rethought && again.score < old.picked - 40;
@@ -3651,6 +3691,11 @@ function drawBotPlan() {
   };
   cx.save();
   cx.lineWidth = 1.5; cx.setLineDash([5, 5]);
+  // Ring each power-up the lined-up shot will collect
+  for (const pu of (tricky.plan ? tricky.plan.got : [])) {
+    cx.strokeStyle = PU_COLORS[pu.type];
+    cx.beginPath(); cx.arc(pu.cx, pu.cy, PU_R + 5, 0, Math.PI*2); cx.stroke();
+  }
   cx.strokeStyle = '#ffffff'; line(tricky.path, 0.45);
   cx.strokeStyle = DIFF_COLOR.tricky; line(tricky.plan, 0.8);
   cx.restore();

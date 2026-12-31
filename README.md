@@ -22,7 +22,7 @@ Play against an AI opponent across four difficulty levels:
 - **Easy** — slow reaction time, gets confused by power-ups, occasional misses
 - **Medium** — moderate reaction time, partially affected by power-ups
 - **Hard** — instant reaction with full ball trajectory prediction, fully compensates for power-ups after a brief hesitation
-- **Tricky** — about as tough as Hard, but plays trick shots: it simulates the ball and every asteroid ahead of time, banks shots off walls and asteroids, and bluffs the angle until the last moment
+- **Tricky** — about as tough as Hard, but plays trick shots: it simulates the ball and every asteroid ahead of time, banks shots off walls and one or more asteroids, steers for power-ups, and bluffs the angle until the last moment
 
 ### 2 Players (Local)
 Two players on the same device. On touch screens, a second set of arrow buttons appears above the canvas for Player 2 so both players can use touch controls simultaneously.
