@@ -585,7 +585,7 @@
         <div style="display:flex;gap:6px">
           <button id="lab-reset-btn" onclick="labResetAll()">RESET ALL EFFECTS</button>
           <button id="lab-obs-btn"   onclick="labForceObstacle()">+ SPAWN OBSTACLE</button>
-          <button class="lab-diff-btn" style="flex:none;padding:5px 12px" onclick="labStickBall()">STUCK BALL</button>
+          <button class="lab-diff-btn" style="flex:none;padding:5px 12px" onclick="labStickBall()">CANNON</button>
           <button class="lab-diff-btn" id="lab-plan-btn" style="flex:none;padding:5px 12px" onclick="labTogglePlan()">BOT'S PLAN</button>
         </div>
         <div class="lab-controls-info" style="margin:0;text-align:left">
@@ -629,7 +629,7 @@
         <div style="display:flex;gap:6px;margin-top:4px">
           <button onclick="labResetAll()" style="flex:1;padding:6px 4px;border:1px solid #333;background:transparent;color:#555;font-family:'Courier New',monospace;font-size:0.5rem;letter-spacing:0.06rem;cursor:pointer;border-radius:2px">RESET EFFECTS</button>
           <button onclick="labForceObstacle()" style="flex:1;padding:6px 4px;border:1px solid #333;background:transparent;color:#555;font-family:'Courier New',monospace;font-size:0.5rem;letter-spacing:0.06rem;cursor:pointer;border-radius:2px">+ SPAWN OBSTACLE</button>
-          <button class="lab-diff-btn" style="flex:1" onclick="labStickBall()">STUCK BALL</button>
+          <button class="lab-diff-btn" style="flex:1" onclick="labStickBall()">CANNON</button>
           <button class="lab-diff-btn" id="mb-plan-btn" style="flex:1" onclick="labTogglePlan()">BOT'S PLAN</button>
         </div>
       </div>
@@ -958,10 +958,9 @@ const FIRST_OBS_HIT   = 4;     // first asteroid comes FIRST_OBS_DELAY frames af
 const FIRST_OBS_DELAY = 26;    // about 7 s into a round
 const FIRST_OBS_CLEAR = 150;   // and at least this far from the moving ball
 const MAX_OBS         = 4;
-// Stuck ball: bouncing wall to wall while barely moving toward either paddle
+// The cannon frees a stuck ball: one bouncing wall to wall while barely moving toward either paddle
 const STUCK_SLOPE     = 0.2;   // share of its speed going up/down that counts as "barely"
-const STUCK_BOUNCES   = 3;     // side-wall bounces in a row before it is freed
-const STUCK_MAX_TIME  = 600;   // or this long (~10 s) with no paddle hit, however it is bouncing
+const STUCK_BOUNCES   = 5;     // side-wall bounces in a row, with no asteroid or paddle hit between
 const UNSTICK_BRAKE   = 0.92;  // how quickly it slows down
 const UNSTICK_AIM     = 95;    // frames the arrow spins...
 const UNSTICK_HOLD    = 22;    // ...and how many of those it holds still before firing
@@ -1818,9 +1817,9 @@ function labForceObstacle() {
   const obs = spawnObstacle();
   if (obs) { obstacles.push(obs); sfx.spawn(); }
 }
-// Sets the ball bouncing side to side, to show how a stuck ball gets freed
+// Sets the ball bouncing side to side, to show the cannon
 function labStickBall() {
-  unstick = null; stuckBounces = 0; sinceHit = 0; curveSpin = 0;
+  unstick = null; stuckBounces = 0; curveSpin = 0;
   ball.y = H/2;
   velX = ballSpeed * 0.998 * (Math.random() < 0.5 ? -1 : 1);
   velY = ballSpeed * 0.05  * (Math.random() < 0.5 ? -1 : 1);
@@ -1831,7 +1830,7 @@ let ball, velX, velY, ballSpeed;
 let paddleT, paddleB;
 let keys = {}, animId, lastTime = 0;
 let hitCount = 0, obstacles = [];
-let stuckBounces = 0, sinceHit = 0; // stuck-ball tracking
+let stuckBounces = 0;  // slow side-wall bounces in a row
 let unstick = null;    // { t, angle, spin } — t < 0 while the ball is still slowing down
 let firstObsTimer = 0; // frames until the first asteroid appears (0 = not counting)
 let aiReverseDelay = 0;      // frames remaining before AI reacts to reverse
@@ -2047,7 +2046,7 @@ function cancelQuit() {
 
 function resetRound(dir) {
   ballSpeed = BASE_SPEED; hitCount = 0; obstacles = []; firstObsTimer = 0;
-  stuckBounces = 0; sinceHit = 0; unstick = null;
+  stuckBounces = 0; unstick = null;
   aiReverseDelay = 0; aiReverseConfused = false; aiReverseRecovery = 0; aiGhostLocked = false; aiGhostCheckTimer = 0;
   powerups = []; puSpawnTimer = 0; curveSpin = 0; curveDecayRate = 0.993; lastHitter = 'bottom';
   normalSpeed = BASE_SPEED; ghostBall = null; countdownTimer = labMode ? 0 : 90;
@@ -2462,7 +2461,7 @@ function update(dt) {
 
   moveBall(dt,
     () => { sfx.wall(); handleWallCurveBounce(); stuckBounces++; },
-    () => { sfx.obstacle(); if (settings.visuals.screenShake) shakeAmt = Math.max(shakeAmt, 5); });
+    () => { stuckBounces = 0; sfx.obstacle(); if (settings.visuals.screenShake) shakeAmt = Math.max(shakeAmt, 5); });
 
   if (curveSpin !== 0) {
     const decay = bendBall(dt);
@@ -2473,7 +2472,7 @@ function update(dt) {
   if (hitPaddle(paddleT,'top',-1))    sfx.paddle(ballSpeed);
   if (hitPaddle(paddleB,'bottom',1)) sfx.paddle(ballSpeed);
 
-  checkStuck(dt);
+  checkStuck();
 
   // First asteroid arrives mid-rally, shortly after the 4th hit
   if (firstObsTimer > 0 && (firstObsTimer -= dt) <= 0) {
@@ -2577,16 +2576,15 @@ function tickParticles(dt) {
   });
 }
 
-// ── Stuck ball: slow down, spin an aiming arrow, then fire at a random side ───
-function checkStuck(dt) {
-  sinceHit += dt;
+// ── Cannon: a stuck ball slows down, spins an aiming arrow, then fires at a random side ───
+function checkStuck() {
   if (unstick) return;
   const barely = Math.abs(velY) < Math.hypot(velX, velY) * STUCK_SLOPE;
   if (!barely) stuckBounces = 0;
   // Leave it alone if it is about to reach a paddle anyway
   const gap  = velY < 0 ? ball.y - (paddleT.y + PADDLE_H) : paddleB.y - ball.y;
   const eta  = gap / Math.max(Math.abs(velY), 0.001);
-  if ((stuckBounces >= STUCK_BOUNCES && eta > 90) || (sinceHit > STUCK_MAX_TIME && eta > 30)) {
+  if (stuckBounces >= STUCK_BOUNCES && eta > 90) {
     curveSpin = 0;
     unstick = { t: -1, angle: 0, spin: 1 };
   }
@@ -2610,7 +2608,7 @@ function stepUnstick(dt) {
   if (unstick.t >= UNSTICK_AIM) {
     velX = ballSpeed * Math.cos(unstick.angle);
     velY = ballSpeed * Math.sin(unstick.angle);
-    unstick = null; stuckBounces = 0; sinceHit = 0;
+    unstick = null; stuckBounces = 0;
     sfx.launch();
   }
   return true;
@@ -2902,7 +2900,7 @@ function hitPaddle(paddle, side, velDir) {
     ? (ball.y-BALL_R <= paddle.y+PADDLE_H && ball.y+BALL_R >= paddle.y)
     : (ball.y+BALL_R >= paddle.y          && ball.y-BALL_R <= paddle.y+PADDLE_H);
   if (inX && inY && velY * velDir > 0) {
-    lastHitter = side; stuckBounces = 0; sinceHit = 0; unstick = null;
+    lastHitter = side; stuckBounces = 0; unstick = null;
     normalSpeed = Math.min(normalSpeed + SPEED_INC, MAX_SPEED);
     const eff = activeEffects[side];
     ballSpeed  = eff.power > 0 ? Math.min(normalSpeed + PU_POWER_BOOST, PU_POWER_MAX) : normalSpeed;
