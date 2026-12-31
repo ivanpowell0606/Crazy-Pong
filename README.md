@@ -67,6 +67,8 @@ The first asteroid appears shortly after the 4th paddle hit, then another spawns
 
 The ball physically collides with asteroids using SAT (Separating Axis Theorem) collision detection, deflecting the ball and pushing the asteroid on impact.
 
+If the ball gets stuck bouncing side to side, it slows to a stop, an arrow spins around it, and it fires toward a random player.
+
 ---
 
 ## Visual Effects
