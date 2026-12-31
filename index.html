@@ -961,9 +961,9 @@ const MAX_OBS         = 4;
 // The cannon frees a stuck ball: one bouncing wall to wall while barely moving toward either paddle
 const STUCK_SLOPE     = 0.2;   // share of its speed going up/down that counts as "barely"
 const STUCK_BOUNCES   = 5;     // side-wall bounces in a row, with no asteroid or paddle hit between
-const UNSTICK_BRAKE   = 0.96;  // how quickly it slows down
-const UNSTICK_AIM     = 82;    // frames the arrow spins...
-const UNSTICK_HOLD    = 22;    // ...and how many of those it holds still before firing
+const UNSTICK_BRAKE   = 0.978;  // how quickly it slows down
+const UNSTICK_AIM     = 96;    // frames the arrow spins...
+const UNSTICK_HOLD    = 36;    // ...and how many of those it holds still before firing
 const UNSTICK_TURNS   = 3.5;   // turns the arrow makes
 const UNSTICK_NEAR    = H / 8; // this close to a player's end, it always fires the other way
 const OBS_FADE        = 50;
@@ -1833,7 +1833,7 @@ let paddleT, paddleB;
 let keys = {}, animId, lastTime = 0;
 let hitCount = 0, obstacles = [];
 let stuckBounces = 0;  // slow side-wall bounces in a row
-let unstick = null;    // { t, angle, spin } — t < 0 while the ball is still slowing down
+let unstick = null;    // { t, clock, angle, spin } — t < 0 while the ball is still slowing down
 let firstObsTimer = 0; // frames until the first asteroid appears (0 = not counting)
 let aiReverseDelay = 0;      // frames remaining before AI reacts to reverse
 let aiReverseConfused = false; // currently going wrong way due to reverse
@@ -2588,19 +2588,20 @@ function checkStuck() {
   const eta  = gap / Math.max(Math.abs(velY), 0.001);
   if (stuckBounces >= STUCK_BOUNCES && eta > 90) {
     curveSpin = 0;
-    unstick = { t: -1, angle: 0, spin: 1 };
+    unstick = { t: -1, clock: 0, angle: 0, spin: 1 };
   }
 }
 
 // Returns true while the ball is standing still
 function stepUnstick(dt) {
+  unstick.clock += dt;
   if (unstick.t < 0) {
     const f = Math.pow(UNSTICK_BRAKE, dt);
     velX *= f; velY *= f;
     if (Math.hypot(velX, velY) > 0.35) return false;
     velX = velY = 0; ballSpeed = normalSpeed;
     ghostBall = null; ghostTrail = [];
-    unstick = { t: 0, angle: pickLaunchAngle(), spin: Math.random() < 0.5 ? -1 : 1 };
+    unstick = { t: 0, clock: unstick.clock, angle: pickLaunchAngle(), spin: Math.random() < 0.5 ? -1 : 1 };
   }
   const turn = Math.floor(arrowAngle() / Math.PI);
   unstick.t += dt;
@@ -2639,6 +2640,21 @@ function pickLaunchAngle() {
 function arrowAngle() {
   const left = Math.max(0, 1 - unstick.t / (UNSTICK_AIM - UNSTICK_HOLD));
   return unstick.angle + unstick.spin * left * left * Math.PI * 2 * UNSTICK_TURNS;
+}
+
+// Ball look while the cannon runs: a steady pulse, then quick flashes just before it fires
+function drawCannonBall() {
+  const held  = unstick.t - (UNSTICK_AIM - UNSTICK_HOLD);
+  const flash = held >= 0;
+  const beat  = 0.5 - 0.5 * Math.cos(unstick.clock * Math.PI * 2 / 26);
+  const lit   = flash ? Math.floor(held / 5) % 2 === 0 : beat > 0.5;
+  cx.save();
+  cx.fillStyle = cx.shadowColor = lit ? '#ffb300' : '#fff';
+  cx.globalAlpha = flash ? (lit ? 0.45 : 0.1) : beat * 0.35;
+  cx.beginPath(); cx.arc(ball.x, ball.y, BALL_R + (flash ? 12 : 4 + beat*7), 0, Math.PI*2); cx.fill();
+  cx.globalAlpha = 1; cx.shadowBlur = flash ? 30 : 12 + beat*16;
+  cx.beginPath(); cx.arc(ball.x, ball.y, BALL_R + (flash ? 2 : beat*2.5), 0, Math.PI*2); cx.fill();
+  cx.restore();
 }
 
 function drawUnstick() {
@@ -3385,10 +3401,13 @@ function draw() {
   }
 
   // Real ball — tinted blue while curving
-  const ballCol = curveSpin !== 0 ? '#88ccff' : '#fff';
-  cx.fillStyle=ballCol; cx.shadowBlur=14; cx.shadowColor=ballCol;
-  cx.beginPath(); cx.arc(ball.x,ball.y,BALL_R,0,Math.PI*2); cx.fill();
-  cx.shadowBlur=0;
+  if (unstick) drawCannonBall();
+  else {
+    const ballCol = curveSpin !== 0 ? '#88ccff' : '#fff';
+    cx.fillStyle=ballCol; cx.shadowBlur=14; cx.shadowColor=ballCol;
+    cx.beginPath(); cx.arc(ball.x,ball.y,BALL_R,0,Math.PI*2); cx.fill();
+    cx.shadowBlur=0;
+  }
   drawUnstick();
 
   drawEffectHUD();
