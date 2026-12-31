@@ -1075,6 +1075,61 @@ function spawnParticles(x, y, color, count = 14) {
   }
 }
 
+// ── Multiplayer connection setup ──────────────────────────────────────────────
+// STUN lets two players connect directly. When their networks don't allow that
+// (cellular data, school/office Wi-Fi, many home routers) the game has to go
+// through a TURN relay. PeerJS's built-in relays no longer exist, so we name our
+// own: the free Open Relay Project (https://www.metered.ca/tools/openrelay/).
+// Its shared secret is published for everyone to use — it is not a private key.
+const RELAY_HOST   = 'staticauth.openrelay.metered.ca';
+const RELAY_SECRET = 'openrelayprojectsecret';
+const JOIN_TIMEOUT_MS = 25000;
+
+// Relay logins are "<expiry time>:<name>" signed with the shared secret.
+async function getRelayServer() {
+  const username = Math.floor(Date.now() / 1000 + 48 * 3600) + ':crazypong';
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(RELAY_SECRET),
+    { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(username));
+  return {
+    urls: [
+      `turn:${RELAY_HOST}:80`,
+      `turn:${RELAY_HOST}:80?transport=tcp`,
+      `turns:${RELAY_HOST}:443?transport=tcp`,
+    ],
+    username,
+    credential: btoa(String.fromCharCode(...new Uint8Array(sig))),
+  };
+}
+
+function createPeer(id) {
+  const config = { iceServers: [
+    { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  ] };
+  // PeerJS reads this object when a player connects, which is always after a
+  // round trip to its server, so the relay is in place by then.
+  getRelayServer().then(relay => config.iceServers.push(relay))
+    .catch(err => console.warn('Relay unavailable, direct connections only:', err));
+  return id ? new Peer(id, { debug: 0, config }) : new Peer({ debug: 0, config });
+}
+
+// Clear state first so the old peer's closing events are ignored
+function resetMPConnection() {
+  const old = mpPeer;
+  mpPeer = null; mpConn = null;
+  if (old) old.destroy();
+}
+
+function mpErrorText(type) {
+  if (type === 'peer-unavailable') return 'Room not found. Check the code and that the host is still waiting.';
+  if (type === 'browser-incompatible') return 'This browser does not support online play.';
+  if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(type)) {
+    return 'Could not reach the matchmaking server. Check your internet and try again.';
+  }
+  return 'Error: ' + type + '. Try again.';
+}
+
 // ── Multiplayer navigation ─────────────────────────────────────────────────────
 function showMP()   { showOnly('mp-screen'); }
 function showJoin() {
@@ -1098,18 +1153,33 @@ function hostGame() {
   const code = generateCode();
   document.getElementById('mp-room-code').textContent = code;
   mpMode = 'host';
-  if (mpPeer) { mpPeer.destroy(); mpPeer = null; }
-  mpPeer = new Peer('cpong-' + code, { debug: 0 });
-  mpPeer.on('open', () => {
+  resetMPConnection();
+  const peer = mpPeer = createPeer('cpong-' + code);
+  let roomOpened = false;
+  peer.on('open', () => {
+    roomOpened = true;
     document.getElementById('mp-status').textContent = 'Waiting for opponent…';
   });
-  mpPeer.on('error', err => {
-    if (err.type === 'unavailable-id') { mpPeer.destroy(); hostGame(); return; }
-    document.getElementById('mp-status').textContent = 'Error: ' + err.type + '. Try again.';
+  peer.on('error', err => {
+    if (peer !== mpPeer) return;
+    // Code already taken by another room — pick a new one. (Once our room has
+    // opened, this just means the server hasn't noticed our old connection drop.)
+    if (err.type === 'unavailable-id' && !roomOpened) { hostGame(); return; }
+    if (roomOpened) return; // 'disconnected' below handles getting back online
+    document.getElementById('mp-status').textContent = mpErrorText(err.type);
   });
-  mpPeer.on('connection', conn => {
-    mpConn = conn;
+  // Losing the matchmaking server (e.g. switching apps on a phone to share the
+  // code) would leave a dead room code on screen, so keep reclaiming the same code.
+  peer.on('disconnected', () => {
+    if (peer !== mpPeer || !roomOpened) return;
+    document.getElementById('mp-status').textContent = 'Reconnecting room…';
+    setTimeout(() => {
+      if (peer === mpPeer && peer.disconnected && !peer.destroyed) peer.reconnect();
+    }, 2000);
+  });
+  peer.on('connection', conn => {
     conn.on('open', () => {
+      mpConn = conn;
       // Both players go to ready screen before first game
       mpHostReady = false; mpGuestReady = false;
       conn.send({ t: 'preready', winScore: WINNING_SCORE });
@@ -1132,8 +1202,10 @@ function hostGame() {
       else if (d.t === 'chat')     { receiveChatMessage(d.text); }
       else if (d.t === 'identity') { mpGuestUsername = d.username; mpGuestToken = d.token; }
     });
-    conn.on('close', handleDisconnect);
-    conn.on('error', handleDisconnect);
+    // Ignore failed join attempts and old connections; only the live one matters
+    const onLost = () => { if (conn === mpConn) handleDisconnect(); };
+    conn.on('close', onLost);
+    conn.on('error', onLost);
   });
 }
 
@@ -1143,14 +1215,28 @@ function joinGame() {
   if (code.length < 5) { document.getElementById('mp-join-status').textContent = 'Enter a 5-letter code.'; return; }
   document.getElementById('mp-join-status').textContent = 'Connecting…';
   mpMode = 'guest';
-  if (mpPeer) { mpPeer.destroy(); mpPeer = null; }
-  mpPeer = new Peer({ debug: 0 });
-  mpPeer.on('open', () => {
-    mpConn = mpPeer.connect('cpong-' + code, { serialization: 'json' });
-    mpConn.on('open', () => {
+  resetMPConnection();
+  const peer = mpPeer = createPeer();
+  let connected = false;
+  // Every way a join can fail ends here, leaving the player free to retry
+  const joinFailed = msg => {
+    if (peer !== mpPeer || connected) return;
+    clearTimeout(joinTimer);
+    mpPeer = null; mpConn = null; mpMode = null;
+    peer.destroy();
+    document.getElementById('mp-join-status').textContent = msg;
+  };
+  const cantConnect = 'Could not connect to the host. Try again, or switch to another network.';
+  const joinTimer = setTimeout(() => joinFailed(cantConnect), JOIN_TIMEOUT_MS);
+  peer.on('open', () => {
+    if (peer !== mpPeer || mpConn) return;
+    const conn = mpConn = peer.connect('cpong-' + code, { serialization: 'json' });
+    conn.on('open', () => {
+      connected = true;
+      clearTimeout(joinTimer);
       document.getElementById('mp-join-status').textContent = 'Connected! Waiting for host…';
     });
-    mpConn.on('data', d => {
+    conn.on('data', d => {
       if      (d.t === 'preready') {
         // Host sent pre-game ready signal — guest goes to ready screen
         if (d.winScore) { WINNING_SCORE = d.winScore; setWinScore(d.winScore); }
@@ -1182,16 +1268,14 @@ function joinGame() {
         if (sc && sc.textContent.startsWith('FIRST TO')) sc.textContent = 'FIRST TO ' + d.n;
       }
     });
-    mpConn.on('close', handleDisconnect);
-    mpConn.on('error', () => {
-      document.getElementById('mp-join-status').textContent = 'Could not connect. Check the code.';
-      if (mpPeer) { mpPeer.destroy(); mpPeer = null; }
-      mpConn = null; mpMode = null;
-    });
+    const onLost = () => {
+      if (!connected) joinFailed(cantConnect);
+      else if (conn === mpConn) handleDisconnect();
+    };
+    conn.on('close', onLost);
+    conn.on('error', onLost);
   });
-  mpPeer.on('error', err => {
-    document.getElementById('mp-join-status').textContent = 'Error: ' + err.type;
-  });
+  peer.on('error', err => joinFailed(mpErrorText(err.type)));
 }
 
 // ── Start MP game (host) ───────────────────────────────────────────────────────
@@ -2253,8 +2337,8 @@ function update(dt) {
     if (useSlide) {
       paddleT.x += slideBottom.value * topRev * ps * dt;
     } else {
-      if (keys['a']||keys['A']) paddleT.x -= topRev * ps*dt;
-      if (keys['d']||keys['D']) paddleT.x += topRev * ps*dt;
+      if (keys['a']||keys['A']||keys['ArrowLeft'])  paddleT.x -= topRev * ps*dt;
+      if (keys['d']||keys['D']||keys['ArrowRight']) paddleT.x += topRev * ps*dt;
     }
     if (guestInputs.slideValue !== null && guestInputs.slideValue !== undefined) {
       paddleB.x += guestInputs.slideValue * botRev * ps * dt;
