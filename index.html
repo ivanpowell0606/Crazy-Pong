@@ -950,6 +950,8 @@ const MAX_SPEED       = 13;
 const BASE_PAD_SPD    = 7;
 const PAD_SCALE       = 0.65;
 const HITS_PER_OBS    = 6;
+const FIRST_OBS_DELAY = 42;    // first asteroid: this many frames after hit 5, about 1 s before hit 6
+const FIRST_OBS_CLEAR = 150;   // and at least this far from the moving ball
 const MAX_OBS         = 4;
 const OBS_FADE        = 50;
 const MAX_TRAIL       = 48;
@@ -1806,6 +1808,7 @@ let ball, velX, velY, ballSpeed;
 let paddleT, paddleB;
 let keys = {}, animId, lastTime = 0;
 let hitCount = 0, obstacles = [];
+let firstObsTimer = 0; // frames until the first asteroid appears (0 = not counting)
 let aiReverseDelay = 0;      // frames remaining before AI reacts to reverse
 let aiReverseConfused = false; // currently going wrong way due to reverse
 let aiReverseRecovery = 0;    // frames of hesitation after reverse wears off
@@ -2018,7 +2021,7 @@ function cancelQuit() {
 }
 
 function resetRound(dir) {
-  ballSpeed = BASE_SPEED; hitCount = 0; obstacles = [];
+  ballSpeed = BASE_SPEED; hitCount = 0; obstacles = []; firstObsTimer = 0;
   aiReverseDelay = 0; aiReverseConfused = false; aiReverseRecovery = 0; aiGhostLocked = false; aiGhostCheckTimer = 0;
   powerups = []; puSpawnTimer = 0; curveSpin = 0; curveDecayRate = 0.993; lastHitter = 'bottom';
   normalSpeed = BASE_SPEED; ghostBall = null; countdownTimer = labMode ? 0 : 90;
@@ -2442,6 +2445,12 @@ function update(dt) {
   if (hitPaddle(paddleT,'top',-1))    sfx.paddle(ballSpeed);
   if (hitPaddle(paddleB,'bottom',1)) sfx.paddle(ballSpeed);
 
+  // First asteroid arrives mid-rally, a little before the 6th hit
+  if (firstObsTimer > 0 && (firstObsTimer -= dt) <= 0) {
+    const obs = obstacles.length < MAX_OBS ? spawnObstacle(FIRST_OBS_CLEAR) : null;
+    if (obs) { obstacles.push(obs); sfx.spawn(); }
+  }
+
   // Ball trail
   updateTrail(ballTrail, ball.x, ball.y);
 
@@ -2637,7 +2646,7 @@ function placeVerts(obs) {
 }
 
 // ── Spawn obstacle ────────────────────────────────────────────────────────────
-function spawnObstacle() {
+function spawnObstacle(ballGap = 0) {
   const safeTop = PADDLE_MARGIN + PADDLE_H + 50;
   const safeBot = H - PADDLE_MARGIN - PADDLE_H - 50;
   const margin  = 45;
@@ -2646,6 +2655,7 @@ function spawnObstacle() {
     const ocy   = safeTop + Math.random() * (safeBot - safeTop);
     const baseR = 15 + Math.random() * 11;
     const minD  = baseR * 2 + 25;
+    if (Math.hypot(ball.x - ocx, ball.y - ocy) < ballGap) continue;
     if (obstacles.some(o => {
       const dx=o.cx-ocx, dy=o.cy-ocy;
       return Math.sqrt(dx*dx+dy*dy) < minD;
@@ -2735,7 +2745,8 @@ function ballHitsObstacle(obs) {
 // ── Register paddle hit & maybe spawn obstacle ────────────────────────────────
 function registerHit() {
   hitCount++;
-  if (hitCount % HITS_PER_OBS === 0 && obstacles.length < MAX_OBS) {
+  if (hitCount === HITS_PER_OBS - 1) firstObsTimer = FIRST_OBS_DELAY;
+  if (hitCount > HITS_PER_OBS && hitCount % HITS_PER_OBS === 0 && obstacles.length < MAX_OBS) {
     const obs = spawnObstacle();
     if (obs) { obstacles.push(obs); sfx.spawn(); }
   }
