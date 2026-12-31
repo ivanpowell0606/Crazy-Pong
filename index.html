@@ -51,6 +51,8 @@
     .btn-medium:hover { background: #ffb300; color: #0a0a0a; box-shadow: 0 0 20px rgba(255,179,0,0.4); }
     .btn-hard   { border-color: #f44336; color: #f44336; }
     .btn-hard:hover   { background: #f44336; color: #0a0a0a; box-shadow: 0 0 20px rgba(244,67,54,0.4); }
+    .btn-tricky { border-color: #b388ff; color: #b388ff; }
+    .btn-tricky:hover { background: #b388ff; color: #0a0a0a; box-shadow: 0 0 20px rgba(179,136,255,0.4); }
     .btn-back {
       border-color: #555; color: #555;
       font-size: 0.78rem; padding: 0.5rem 1.6rem;
@@ -497,10 +499,12 @@
   <button class="btn btn-easy"   onclick="startGame('ai','easy')">EASY</button>
   <button class="btn btn-medium" onclick="startGame('ai','medium')">MEDIUM</button>
   <button class="btn btn-hard"   onclick="startGame('ai','hard')">HARD</button>
+  <button class="btn btn-tricky" onclick="startGame('ai','tricky')">TRICKY</button>
   <div class="diff-desc">
     <span style="color:#4caf50">Easy</span> — slow &amp; distracted<br>
     <span style="color:#ffb300">Medium</span> — decent reaction time<br>
-    <span style="color:#f44336">Hard</span> — sharp but not perfect
+    <span style="color:#f44336">Hard</span> — sharp but not perfect<br>
+    <span style="color:#b388ff">Tricky</span> — bluffs &amp; trick shots
   </div>
   <div style="height:0.1rem"></div>
   <p class="mp-label">POINTS TO WIN</p>
@@ -576,10 +580,12 @@
           <button class="lab-diff-btn" id="lab-diff-easy"   onclick="setLabDiff('easy')">EASY</button>
           <button class="lab-diff-btn active" id="lab-diff-medium" onclick="setLabDiff('medium')">MED</button>
           <button class="lab-diff-btn" id="lab-diff-hard"   onclick="setLabDiff('hard')">HARD</button>
+          <button class="lab-diff-btn" id="lab-diff-tricky" onclick="setLabDiff('tricky')">TRICKY</button>
         </div>
         <div style="display:flex;gap:6px">
           <button id="lab-reset-btn" onclick="labResetAll()">RESET ALL EFFECTS</button>
           <button id="lab-obs-btn"   onclick="labForceObstacle()">+ SPAWN OBSTACLE</button>
+          <button class="lab-diff-btn" id="lab-plan-btn" style="flex:none;padding:5px 12px" onclick="labTogglePlan()">BOT'S PLAN</button>
         </div>
         <div class="lab-controls-info" style="margin:0;text-align:left">
           <span>P1</span> &nbsp;A / D &nbsp;·&nbsp; ← / → to move &nbsp;·&nbsp; SPACE to pause
@@ -616,11 +622,13 @@
           <button class="lab-diff-btn" id="mb-diff-easy"   onclick="setLabDiff('easy')">EASY</button>
           <button class="lab-diff-btn active" id="mb-diff-medium" onclick="setLabDiff('medium')">MED</button>
           <button class="lab-diff-btn" id="mb-diff-hard"   onclick="setLabDiff('hard')">HARD</button>
+          <button class="lab-diff-btn" id="mb-diff-tricky" onclick="setLabDiff('tricky')">TRICKY</button>
         </div>
         <!-- Reset + spawn obstacle row -->
         <div style="display:flex;gap:6px;margin-top:4px">
           <button onclick="labResetAll()" style="flex:1;padding:6px 4px;border:1px solid #333;background:transparent;color:#555;font-family:'Courier New',monospace;font-size:0.5rem;letter-spacing:0.06rem;cursor:pointer;border-radius:2px">RESET EFFECTS</button>
           <button onclick="labForceObstacle()" style="flex:1;padding:6px 4px;border:1px solid #333;background:transparent;color:#555;font-family:'Courier New',monospace;font-size:0.5rem;letter-spacing:0.06rem;cursor:pointer;border-radius:2px">+ SPAWN OBSTACLE</button>
+          <button class="lab-diff-btn" id="mb-plan-btn" style="flex:1" onclick="labTogglePlan()">BOT'S PLAN</button>
         </div>
       </div>
     </div>
@@ -988,8 +996,9 @@ const DIFF = {
   easy:   { speedMult: 0.58 },
   medium: { speedMult: 0.81 },
   hard:   { speedMult: 0.99 },
+  tricky: { speedMult: 0.99 },
 };
-const DIFF_COLOR = { easy: '#4caf50', medium: '#ffb300', hard: '#f44336' };
+const DIFF_COLOR = { easy: '#4caf50', medium: '#ffb300', hard: '#f44336', tricky: '#b388ff' };
 
 // ── Multiplayer state ─────────────────────────────────────────────────────────
 let mpPeer = null, mpConn = null, mpMode = null; // 'host' | 'guest' | null
@@ -1894,7 +1903,7 @@ function startGame(m, diff) {
 
 function setLabDiff(diff) {
   difficulty = diff;
-  ['easy','medium','hard'].forEach(d => {
+  ['easy','medium','hard','tricky'].forEach(d => {
     const deskBtn = document.getElementById('lab-diff-' + d);
     const mobBtn  = document.getElementById('mb-diff-' + d);
     if (deskBtn) deskBtn.classList.toggle('active', d === diff);
@@ -1902,6 +1911,20 @@ function setLabDiff(diff) {
   });
   aiReverseDelay = 0; aiReverseConfused = false;
   aiGhostLocked = false; aiGhostCheckTimer = 0;
+  resetTricky();
+  if (diff !== 'tricky') setShowPlan(false);
+}
+
+// Lab only: draw where the Tricky bot thinks the ball is going
+let showBotPlan = false;
+function setShowPlan(on) {
+  showBotPlan = on;
+  for (const id of ['lab-plan-btn', 'mb-plan-btn']) document.getElementById(id).classList.toggle('active', on);
+}
+function labTogglePlan() {
+  const on = !showBotPlan;
+  if (on && difficulty !== 'tricky') setLabDiff('tricky');
+  setShowPlan(on);
 }
 
 function switchLabTab(tab) {
@@ -1935,7 +1958,7 @@ function syncMobileLabPills() {
 }
 
 function startLab() {
-  labMode = true; mode = 'ai'; difficulty = 'medium';
+  labMode = true; mode = 'ai'; setLabDiff('medium');
   document.body.classList.add('lab-active');
   labResetAll();
   showOnly('game-screen');
@@ -2000,7 +2023,7 @@ function resetRound(dir) {
   powerups = []; puSpawnTimer = 0; curveSpin = 0; curveDecayRate = 0.993; lastHitter = 'bottom';
   normalSpeed = BASE_SPEED; ghostBall = null; countdownTimer = labMode ? 0 : 90;
   ballTrail = []; ghostTrail = []; particles = []; shakeAmt = 0;
-  activeEffects = freshEffects();
+  activeEffects = freshEffects(); resetTricky();
   paddleT = { x: W/2 - PADDLE_W/2, y: PADDLE_MARGIN };
   paddleB = { x: W/2 - PADDLE_W/2, y: H - PADDLE_MARGIN - PADDLE_H };
   ball    = { x: W/2, y: H/2 };
@@ -2302,6 +2325,43 @@ function updateTrail(trail, x, y) {
   }
 }
 
+// ── Ball motion (shared by the real game and the Tricky bot's predictions) ────
+// Substepped to prevent tunneling through obstacles/walls at high speed.
+// Without this, a fast-moving ball can jump clean over a thin obstacle edge in one frame.
+function moveBall(dt, onWall, onObstacle) {
+  const moveDist  = Math.sqrt((velX*dt)*(velX*dt) + (velY*dt)*(velY*dt));
+  const subSteps  = Math.max(1, Math.ceil(moveDist / (BALL_R * 0.8)));
+  const subDt     = dt / subSteps;
+  for (let s = 0; s < subSteps; s++) {
+    ball.x += velX * subDt;
+    ball.y += velY * subDt;
+    if (ball.x-BALL_R <= 0) { ball.x = BALL_R;   velX =  Math.abs(velX); onWall(); }
+    if (ball.x+BALL_R >= W) { ball.x = W-BALL_R; velX = -Math.abs(velX); onWall(); }
+    for (const obs of obstacles) if (ballHitsObstacle(obs)) onObstacle(obs);
+  }
+}
+
+// Curve spin — pure direction change, speed preserved. Returns this frame's decay.
+function bendBall(dt) {
+  const decay = Math.pow(curveDecayRate, dt);
+  velX += curveSpin * dt;
+  const spd = Math.sqrt(velX*velX + velY*velY);
+  if (spd > 0) { velX = velX/spd * ballSpeed; velY = velY/spd * ballSpeed; }
+  const minVY = ballSpeed * 0.25;
+  if (Math.abs(velY) < minVY) {
+    const sy = velY >= 0 ? 1 : -1;
+    velY = sy * minVY;
+    velX = Math.sign(velX) * Math.sqrt(Math.max(0, ballSpeed*ballSpeed - minVY*minVY));
+  }
+  curveSpin *= decay;
+  if (Math.abs(curveSpin) < 0.004) curveSpin = 0;
+  // Blend the decay rate itself back toward baseline — a dramatic burst starts
+  // steep (fast decay) and smoothly eases back to the normal gentle decay rate
+  // over the following frames, rather than snapping between the two speeds.
+  curveDecayRate += (0.993 - curveDecayRate) * 0.05 * dt;
+  return decay;
+}
+
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
   if (labMode) applyLabToggles(); // keep effects infinite while toggled on
@@ -2369,39 +2429,12 @@ function update(dt) {
   // Advance obstacles first so ball collision checks use their current-frame position
   for (const obs of obstacles) stepObstacle(obs);
 
-  // Ball movement — substepped to prevent tunneling through obstacles/walls at high speed.
-  // Without this, a fast-moving ball can jump clean over a thin obstacle edge in one frame.
-  const moveDist  = Math.sqrt((velX*dt)*(velX*dt) + (velY*dt)*(velY*dt));
-  const subSteps  = Math.max(1, Math.ceil(moveDist / (BALL_R * 0.8)));
-  const subDt     = dt / subSteps;
-  for (let s = 0; s < subSteps; s++) {
-    ball.x += velX * subDt;
-    ball.y += velY * subDt;
-    if (ball.x-BALL_R <= 0) { ball.x = BALL_R;   velX =  Math.abs(velX); sfx.wall(); handleWallCurveBounce(); }
-    if (ball.x+BALL_R >= W) { ball.x = W-BALL_R; velX = -Math.abs(velX); sfx.wall(); handleWallCurveBounce(); }
-    for (const obs of obstacles) {
-      if (ballHitsObstacle(obs)) { sfx.obstacle(); if (settings.visuals.screenShake) shakeAmt = Math.max(shakeAmt, 5); }
-    }
-  }
+  moveBall(dt,
+    () => { sfx.wall(); handleWallCurveBounce(); },
+    () => { sfx.obstacle(); if (settings.visuals.screenShake) shakeAmt = Math.max(shakeAmt, 5); });
 
-  // Curve spin — pure direction change, speed preserved
   if (curveSpin !== 0) {
-    const decay = Math.pow(curveDecayRate, dt);
-    velX += curveSpin * dt;
-    const spd = Math.sqrt(velX*velX + velY*velY);
-    if (spd > 0) { velX = velX/spd * ballSpeed; velY = velY/spd * ballSpeed; }
-    const minVY = ballSpeed * 0.25;
-    if (Math.abs(velY) < minVY) {
-      const sy = velY >= 0 ? 1 : -1;
-      velY = sy * minVY;
-      velX = Math.sign(velX) * Math.sqrt(Math.max(0, ballSpeed*ballSpeed - minVY*minVY));
-    }
-    curveSpin *= decay;
-    if (Math.abs(curveSpin) < 0.004) curveSpin = 0;
-    // Blend the decay rate itself back toward baseline — a dramatic burst starts
-    // steep (fast decay) and smoothly eases back to the normal gentle decay rate
-    // over the following frames, rather than snapping between the two speeds.
-    curveDecayRate += (0.993 - curveDecayRate) * 0.05 * dt;
+    const decay = bendBall(dt);
     // Reuse decay for ghost ball if active
     if (ghostBall && ghostBall.curveSpin) ghostBall.curveSpin *= decay;
   }
@@ -2577,6 +2610,11 @@ function stepObstacle(obs) {
   obs.age++;
   obs.trail.push({ x: obs.cx, y: obs.cy });
   if (obs.trail.length > MAX_TRAIL) obs.trail.shift();
+  moveObstacle(obs);
+  placeVerts(obs);
+}
+
+function moveObstacle(obs) {
   obs.cx += obs.vx; obs.cy += obs.vy; obs.angle += obs.angVel;
   obs.angVel *= OBS_ANG_DAMP; obs.vx *= OBS_LIN_DAMP; obs.vy *= OBS_LIN_DAMP;
   if (Math.abs(obs.angVel) < OBS_MIN_ANGSPD) obs.angVel = Math.sign(obs.angVel) * OBS_MIN_ANGSPD;
@@ -2588,6 +2626,9 @@ function stepObstacle(obs) {
   if (obs.cx + r > W)            { obs.cx = W-r;        obs.vx = -Math.abs(obs.vx); }
   if (obs.cy - r < OBS_WALL_TOP) { obs.cy = OBS_WALL_TOP+r; obs.vy =  Math.abs(obs.vy); }
   if (obs.cy + r > OBS_WALL_BOT) { obs.cy = OBS_WALL_BOT-r; obs.vy = -Math.abs(obs.vy); }
+}
+
+function placeVerts(obs) {
   const cos = Math.cos(obs.angle), sin = Math.sin(obs.angle);
   obs.verts = obs.baseVerts.map(v => ({
     x: obs.cx + v.x*cos - v.y*sin,
@@ -2714,10 +2755,14 @@ function handleWallCurveBounce() {
   } else {
     // Normal flip — refresh strength a bit so a mostly-decayed curve doesn't
     // look like it "stopped" right when it should be bending the other way.
-    curveSpin = -curveSpin;
-    const minRefresh = PU_CURVE_FORCE * 0.4;
-    if (Math.abs(curveSpin) < minRefresh) curveSpin = Math.sign(curveSpin) * minRefresh;
+    flipCurve();
   }
+}
+function flipCurve() {
+  if (!curveSpin) return;
+  curveSpin = -curveSpin;
+  const minRefresh = PU_CURVE_FORCE * 0.4;
+  if (Math.abs(curveSpin) < minRefresh) curveSpin = Math.sign(curveSpin) * minRefresh;
 }
 
 // ── Paddle collisions ─────────────────────────────────────────────────────────
@@ -2769,6 +2814,167 @@ function predictBallX() {
   return bx;
 }
 
+// ── Tricky bot ────────────────────────────────────────────────────────────────
+// Plays every shot forward using the game's own physics (walls, curve, spinning
+// asteroids and the shove an asteroid gets when hit), then picks the return that
+// is hardest to read. It also shows the opposite angle until the last moment.
+const TRICKY_READ_FRAMES = 30;   // time it needs to read your shot (lower = harder)
+const TRICKY_REL_MAX     = 0.86; // furthest from paddle centre it dares to hit
+const TRICKY_REL_STEP    = 0.04;
+const TRICKY_PLAYER_LAG  = 9;    // frames a player needs to react to a bounce
+
+let tricky = null;
+function resetTricky() {
+  tricky = { dt: tricky ? tricky.dt : 1, wait: 0, wasHitter: lastHitter, plan: null, path: null, lastShot: null };
+}
+
+const copyObstacle = o => ({ ...o, trail: [] });
+
+// Runs the real physics on copies until the ball reaches a paddle line.
+// start: { x, y, vx, vy, speed, spin, decay, hitter, obs }
+function simulateBall(start, dt, maxFrames, onFrame) {
+  const saved = [ball, velX, velY, ballSpeed, curveSpin, curveDecayRate, lastHitter, obstacles];
+  const bounces = [], path = [{ x: start.x, y: start.y }];
+  let end = null, n = 0;
+  try {
+    ball = { x: start.x, y: start.y }; velX = start.vx; velY = start.vy;
+    ballSpeed = start.speed; curveSpin = start.spin; curveDecayRate = start.decay;
+    lastHitter = start.hitter; obstacles = start.obs.map(copyObstacle);
+    const onWall = () => { flipCurve(); bounces.push({ n, type: 'wall', x: ball.x, y: ball.y }); };
+    let rockAt = -9; // one knock can touch for a few frames; count it once
+    const onRock = o => { if (n - rockAt > 3) bounces.push({ n, type: 'rock', x: ball.x, y: ball.y, verts: o.verts }); rockAt = n; };
+    while (!end && n < maxFrames) {
+      n++;
+      for (const o of obstacles) {
+        moveObstacle(o);
+        // Corners only matter when the ball is close enough to touch them
+        const near = o.boundR + BALL_R * 4 + ballSpeed * dt;
+        if (Math.abs(ball.x - o.cx) < near && Math.abs(ball.y - o.cy) < near) placeVerts(o);
+      }
+      moveBall(dt, onWall, onRock);
+      if (curveSpin !== 0) bendBall(dt);
+      path.push({ x: ball.x, y: ball.y });
+      if (velY < 0 && ball.y - BALL_R <= paddleT.y + PADDLE_H) end = 'top';
+      else if (velY > 0 && ball.y + BALL_R >= paddleB.y) end = 'bottom';
+      if (onFrame) onFrame(n, bounces);
+    }
+    return { end, frames: n, x: ball.x, bounces, path, obs: obstacles };
+  } finally {
+    [ball, velX, velY, ballSpeed, curveSpin, curveDecayRate, lastHitter, obstacles] = saved;
+  }
+}
+
+// Paddle width once `frames` more frames have run off the effect timers
+function paddleWAfter(isTop, time) {
+  const ef = activeEffects[isTop ? 'top' : 'bottom'];
+  const keep = [ef.shrunk, ef.wide];
+  ef.shrunk -= time; ef.wide -= time;
+  const w = getPaddleW(isTop);
+  [ef.shrunk, ef.wide] = keep;
+  return w;
+}
+
+// Plays one return forward and scores how hard it is for the opponent.
+function tryShot(rel, hit, dt) {
+  const eff   = activeEffects.bottom, time = hit.frames * dt;
+  const power = eff.power > time, curve = eff.curve > time;
+  const base  = Math.min(normalSpeed + SPEED_INC, MAX_SPEED);
+  const speed = power ? Math.min(base + PU_POWER_BOOST, PU_POWER_MAX) : base;
+  const start = {
+    x: hit.x, y: paddleB.y - BALL_R, speed,
+    vx: speed * Math.sin(rel*1.1), vy: -speed * Math.cos(rel*1.1),
+    spin: curve ? rel * PU_CURVE_FORCE * (power ? 1.65 : 1) : 0,
+    decay: curveDecayRate, hitter: 'bottom', obs: hit.obs,
+  };
+  // Pretend opponent: chases where the ball looks headed, fooled until each
+  // bounce happens and a little slow to react to it.
+  const step = (BASE_PAD_SPD + (speed - BASE_SPEED) * PAD_SCALE) * dt;
+  const oppW = paddleWAfter(true, time);
+  const line = paddleT.y + PADDLE_H + BALL_R;
+  let opp = paddleT.x + getPaddleW(true)/2, guess = opp, seen = 0, lookAt = TRICKY_PLAYER_LAG;
+  let firstGuess = null;
+  const shot = simulateBall(start, dt, 400, (n, bounces) => {
+    if (bounces.length !== seen) { seen = bounces.length; lookAt = n + TRICKY_PLAYER_LAG; }
+    if (n >= lookAt && velY < 0) {
+      guess = clamp(ball.x + velX * Math.max(0, ball.y - line) / -velY, 0, W);
+      if (firstGuess === null) firstGuess = guess;
+    }
+    opp += clamp(guess - opp, -step, step);
+  });
+  shot.rel = rel;
+  const rocks = shot.bounces.filter(b => b.type === 'rock').length;
+  const walls = shot.bounces.length - rocks;
+  shot.kind = rocks ? 'rock' : walls ? 'bank' : 'straight';
+  if (shot.end !== 'top') { shot.score = -120; return shot; } // comes back at us
+  const miss = Math.abs(shot.x - opp) - oppW/2 - BALL_R;       // > 0 beats the pretend opponent
+  const bent = firstGuess === null ? 0 : Math.abs(shot.x - firstGuess);
+  shot.score = clamp(miss, -70, 60) + Math.min(bent, 200) * 0.12
+             + Math.min(rocks, 2) * 24 + Math.min(walls, 2) * 10;
+  return shot;
+}
+
+// Choose where on the paddle to take the ball. `move` is how far we travel per frame.
+function planTrickShot(hit, dt, move) {
+  const pw = paddleWAfter(false, hit.frames * dt), now = paddleB.x + getPaddleW(false)/2;
+  const curve = activeEffects.bottom.curve > hit.frames * dt;
+  const shots = [];
+  for (let rel = -TRICKY_REL_MAX; rel <= TRICKY_REL_MAX + 0.001; rel += TRICKY_REL_STEP) {
+    if (curve && Math.abs(rel) < 0.25) continue; // the game curves these at random
+    const at = hit.x - rel * pw/2;
+    if (at < pw/2 || at > W - pw/2) continue;
+    if (Math.abs(at - now) > move * Math.max(0, hit.frames - 2)) continue;
+    const shot = tryShot(rel, hit, dt);
+    shot.at = at; shot.fake = clamp(hit.x + rel * pw/2, pw/2, W - pw/2);
+    shots.push(shot);
+  }
+  let best = null, bestScore = -Infinity;
+  const last = tricky.lastShot;
+  shots.forEach((s, i) => {
+    // Average with the neighbours, so a shot that needs a perfect hit loses out
+    const a = shots[i-1] || s, b = shots[i+1] || s;
+    let score = s.score*0.5 + a.score*0.25 + b.score*0.25 + Math.random() * 14;
+    if (last && last.kind === s.kind && Math.abs(last.x - s.x) < 70) score -= 18; // don't repeat yourself
+    if (score > bestScore) { bestScore = score; best = s; }
+  });
+  return best;
+}
+
+// Where the Tricky bot wants the centre of its paddle this frame.
+function trickyTarget(dt, ps) {
+  const t = tricky, home = W/2;
+  t.dt += (dt - t.dt) * 0.1;
+  if (lastHitter !== t.wasHitter) {
+    if (lastHitter === 'top') t.wait = TRICKY_READ_FRAMES;
+    else if (t.plan) t.lastShot = t.plan;
+    t.wasHitter = lastHitter; t.plan = null;
+  }
+  if (countdownTimer > 0) return home;
+
+  const seen = simulateBall({
+    x: ball.x, y: ball.y, vx: velX, vy: velY, speed: ballSpeed, spin: curveSpin,
+    decay: curveDecayRate, hitter: lastHitter, obs: obstacles,
+  }, t.dt, 400);
+  t.path = seen;
+  if (t.wait > 0) { t.wait -= dt; return paddleB.x + getPaddleW(false)/2; }
+  if (seen.end !== 'bottom') { t.plan = null; return home; }
+
+  const move = ps * DIFF.tricky.speedMult * t.dt;
+  const now  = paddleB.x + getPaddleW(false)/2;
+  const p    = t.plan;
+  // Plan again if the ball is no longer going where we thought, or, while still
+  // bluffing, to catch up with where the opponent has moved
+  if (!p || Math.abs(p.hitX - seen.x) > 3 || (!p.go && (p.age += dt) > 10)) {
+    const plan = planTrickShot(seen, t.dt, move);
+    t.plan = plan && Object.assign(plan, { hitX: seen.x, age: 0, go: false });
+  }
+  if (!t.plan) return seen.x;
+  // Bluff the opposite angle, then slide across just in time
+  if (Math.abs(t.plan.at - now) / move + 5 >= seen.frames) t.plan.go = true;
+  if (t.plan.go) return t.plan.at;
+  const fakeCost = (Math.abs(t.plan.fake - now) + Math.abs(t.plan.at - t.plan.fake)) / move;
+  return fakeCost + 5 < seen.frames ? t.plan.fake : now;
+}
+
 function aiMove(dt, ps) {
   const cfg    = DIFF[difficulty];
   const pw     = getPaddleW(false);
@@ -2793,7 +2999,7 @@ function aiMove(dt, ps) {
       if (aiReverseDelay <= 0) {
         // Hesitation done — hard fully adapts, easy/medium stay confused
         aiReverseDelay = -1; // sentinel: hesitation served
-        if (difficulty === 'hard') aiReverseConfused = false;
+        if (difficulty === 'hard' || difficulty === 'tricky') aiReverseConfused = false;
       }
     }
     // aiReverseDelay === -1: hesitation already served, state locked in
@@ -2815,7 +3021,7 @@ function aiMove(dt, ps) {
   }
 
   // ── SPLIT (ghost ball) confusion ──────────────────────────────────────────
-  let targetX = ball.x; // default: track real ball
+  let targetX = difficulty === 'tricky' ? trickyTarget(dt, ps) : ball.x; // default: track real ball
 
   if (ghostBall) {
     if (--aiGhostCheckTimer <= 0) {
@@ -2865,7 +3071,7 @@ function aiMove(dt, ps) {
   // ball's X shifts by tiny amounts every frame near the deadzone boundary.
   // Hard uses a much higher ease factor so it reacts instantly to sudden direction
   // changes (like wall bounces) instead of ramping up — easy/medium keep the ramp.
-  const easeFactor = difficulty === 'hard' ? 0.9 : 0.35;
+  const easeFactor = difficulty === 'hard' || difficulty === 'tricky' ? 0.9 : 0.35;
   const dist    = targetX - center;
   const maxMove = as * dt;
   const move    = Math.sign(dist) * Math.min(Math.abs(dist) * easeFactor, maxMove);
@@ -2958,6 +3164,7 @@ function draw() {
   }
 
   for (const obs of obstacles) drawObstacle(obs);
+  if (showBotPlan && labMode && difficulty === 'tricky') drawBotPlan();
   for (const pu  of powerups)   drawPowerup(pu);
 
   drawPaddle(paddleT, true);
@@ -3240,6 +3447,28 @@ function drawObstacle(obs) {
   cx.moveTo(obs.cx-obs.baseR*0.22, obs.cy-obs.baseR*0.28);
   cx.lineTo(obs.cx+obs.baseR*0.12, obs.cy-obs.baseR*0.42);
   cx.strokeStyle=`rgba(255,255,255,${alpha*0.10})`; cx.lineWidth=1; cx.stroke();
+  cx.restore();
+}
+
+// ── Lab: draw the Tricky bot's prediction and the shot it has lined up ────────
+function drawBotPlan() {
+  const line = (sim, alpha) => {
+    if (!sim) return;
+    cx.globalAlpha = alpha;
+    cx.beginPath();
+    sim.path.forEach((p, i) => i ? cx.lineTo(p.x, p.y) : cx.moveTo(p.x, p.y));
+    cx.stroke();
+    // Outline each asteroid where it will be when the ball reaches it
+    for (const b of sim.bounces) if (b.verts) {
+      cx.beginPath();
+      b.verts.forEach((v, i) => i ? cx.lineTo(v.x, v.y) : cx.moveTo(v.x, v.y));
+      cx.closePath(); cx.stroke();
+    }
+  };
+  cx.save();
+  cx.lineWidth = 1.5; cx.setLineDash([5, 5]);
+  cx.strokeStyle = '#ffffff'; line(tricky.path, 0.45);
+  cx.strokeStyle = DIFF_COLOR.tricky; line(tricky.plan, 0.8);
   cx.restore();
 }
 

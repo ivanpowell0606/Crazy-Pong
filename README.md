@@ -17,11 +17,12 @@ Crazy Pong is a browser-based Pong game built entirely in HTML, CSS, and JavaScr
 ## Game Modes
 
 ### VS Computer
-Play against an AI opponent across three difficulty levels:
+Play against an AI opponent across four difficulty levels:
 
 - **Easy** — slow reaction time, gets confused by power-ups, occasional misses
 - **Medium** — moderate reaction time, partially affected by power-ups
 - **Hard** — instant reaction with full ball trajectory prediction, fully compensates for power-ups after a brief hesitation
+- **Tricky** — about as tough as Hard, but plays trick shots: it simulates the ball and every asteroid ahead of time, banks shots off walls and asteroids, and bluffs the angle until the last moment
 
 ### 2 Players (Local)
 Two players on the same device. On touch screens, a second set of arrow buttons appears above the canvas for Player 2 so both players can use touch controls simultaneously.
@@ -34,7 +35,7 @@ Real-time online play via PeerJS/WebRTC — no server required. One player hosts
 - Stat recording for logged-in players
 
 ### Lab Mode
-A sandbox environment for testing power-ups. Toggle any combination of effects on or off for either player and watch them interact in real time. AI difficulty can be changed mid-session from Easy, Medium, or Hard.
+A sandbox environment for testing power-ups. Toggle any combination of effects on or off for either player and watch them interact in real time. AI difficulty can be changed mid-session from Easy, Medium, Hard, or Tricky, and **Bot's plan** draws the path the Tricky bot is predicting.
 
 ---
 
