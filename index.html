@@ -961,9 +961,11 @@ const MAX_OBS         = 4;
 // The cannon frees a stuck ball: one bouncing wall to wall while barely moving toward either paddle
 const STUCK_SLOPE     = 0.2;   // share of its speed going up/down that counts as "barely"
 const STUCK_BOUNCES   = 5;     // side-wall bounces in a row, with no asteroid or paddle hit between
-const UNSTICK_BRAKE   = 0.92;  // how quickly it slows down
-const UNSTICK_AIM     = 95;    // frames the arrow spins...
+const UNSTICK_BRAKE   = 0.96;  // how quickly it slows down
+const UNSTICK_AIM     = 82;    // frames the arrow spins...
 const UNSTICK_HOLD    = 22;    // ...and how many of those it holds still before firing
+const UNSTICK_TURNS   = 3.5;   // turns the arrow makes
+const UNSTICK_NEAR    = H / 8; // this close to a player's end, it always fires the other way
 const OBS_FADE        = 50;
 const MAX_TRAIL       = 48;
 const OBS_WALL_TOP    = 10;
@@ -2614,29 +2616,29 @@ function stepUnstick(dt) {
   return true;
 }
 
-// Random side and angle, using the game's own physics to skip shots an asteroid would block
+// Random side, unless the ball is right by one player's end. The angle is random too,
+// using the game's own physics to avoid shots an asteroid would block.
 function pickLaunchAngle() {
-  let first = Math.random() < 0.5 ? 'top' : 'bottom';
-  // Too close to one player to be fair to them: fire the other way
-  if (ball.y < 190) first = 'bottom'; else if (ball.y > H - 190) first = 'top';
-  const aim = side => (side === 'top' ? -1 : 1) * Math.PI/2 + (Math.random() - 0.5) * 1.5;
-  for (const side of [first, first === 'top' ? 'bottom' : 'top']) {
-    for (let i = 0; i < 16; i++) {
-      const angle = aim(side);
-      const path = simulateBall({
-        x: ball.x, y: ball.y, vx: ballSpeed * Math.cos(angle), vy: ballSpeed * Math.sin(angle),
-        speed: ballSpeed, spin: 0, decay: 0.993, hitter: lastHitter, obs: obstacles,
-      }, 1, 300);
-      if (path.end === side && path.frames >= 24 && !path.bounces.some(b => b.type === 'rock')) return angle;
-    }
+  const side = ball.y < UNSTICK_NEAR ? 'bottom' : ball.y > H - UNSTICK_NEAR ? 'top'
+             : Math.random() < 0.5 ? 'top' : 'bottom';
+  let angle, spare = null;
+  for (let i = 0; i < 24; i++) {
+    angle = (side === 'top' ? -1 : 1) * Math.PI/2 + (Math.random() - 0.5) * 1.5;
+    const path = simulateBall({
+      x: ball.x, y: ball.y, vx: ballSpeed * Math.cos(angle), vy: ballSpeed * Math.sin(angle),
+      speed: ballSpeed, spin: 0, decay: 0.993, hitter: lastHitter, obs: obstacles,
+    }, 1, 300);
+    if (path.end !== side) continue;
+    if (!path.bounces.some(b => b.type === 'rock')) return angle;
+    spare = angle; // clips an asteroid but still gets there
   }
-  return aim(first);
+  return spare === null ? angle : spare;
 }
 
-// Two and a bit turns, easing to rest on the real launch angle
+// Spins, easing to rest on the real launch angle
 function arrowAngle() {
   const left = Math.max(0, 1 - unstick.t / (UNSTICK_AIM - UNSTICK_HOLD));
-  return unstick.angle + unstick.spin * left * left * Math.PI * 5;
+  return unstick.angle + unstick.spin * left * left * Math.PI * 2 * UNSTICK_TURNS;
 }
 
 function drawUnstick() {
