@@ -2818,14 +2818,15 @@ function predictBallX() {
 // Plays every shot forward using the game's own physics (walls, curve, spinning
 // asteroids and the shove an asteroid gets when hit), then picks the return that
 // is hardest to read. It also shows the opposite angle until the last moment.
-const TRICKY_READ_FRAMES = 30;   // time it needs to read your shot (lower = harder)
+const TRICKY_READ_FRAMES = 20;   // time it needs to read your shot (lower = harder)
 const TRICKY_REL_MAX     = 0.86; // furthest from paddle centre it dares to hit
 const TRICKY_REL_STEP    = 0.04;
+const TRICKY_ACCEL       = 1.1;  // how quickly the paddle speeds up and slows down (lower = smoother)
 const TRICKY_PLAYER_LAG  = 9;    // frames a player needs to react to a bounce
 
 let tricky = null;
 function resetTricky() {
-  tricky = { dt: tricky ? tricky.dt : 1, wait: 0, wasHitter: lastHitter, plan: null, path: null, lastShot: null };
+  tricky = { dt: tricky ? tricky.dt : 1, wait: 0, v: 0, wasHitter: lastHitter, plan: null, path: null, lastShot: null };
 }
 
 const copyObstacle = o => ({ ...o, trail: [] });
@@ -2913,6 +2914,13 @@ function tryShot(rel, hit, dt) {
   return shot;
 }
 
+function aimShot(rel, hit, dt, pw) {
+  const shot = tryShot(rel, hit, dt);
+  shot.at = hit.x - rel * pw/2; shot.fake = clamp(hit.x + rel * pw/2, pw/2, W - pw/2);
+  shot.hitX = hit.x; shot.age = 0; shot.go = false;
+  return shot;
+}
+
 // Choose where on the paddle to take the ball. `move` is how far we travel per frame.
 function planTrickShot(hit, dt, move) {
   const pw = paddleWAfter(false, hit.frames * dt), now = paddleB.x + getPaddleW(false)/2;
@@ -2922,10 +2930,8 @@ function planTrickShot(hit, dt, move) {
     if (curve && Math.abs(rel) < 0.25) continue; // the game curves these at random
     const at = hit.x - rel * pw/2;
     if (at < pw/2 || at > W - pw/2) continue;
-    if (Math.abs(at - now) > move * Math.max(0, hit.frames - 2)) continue;
-    const shot = tryShot(rel, hit, dt);
-    shot.at = at; shot.fake = clamp(hit.x + rel * pw/2, pw/2, W - pw/2);
-    shots.push(shot);
+    if (glideFrames(at - now, move, dt) > hit.frames - 2) continue;
+    shots.push(aimShot(rel, hit, dt, pw));
   }
   let best = null, bestScore = -Infinity;
   const last = tricky.lastShot;
@@ -2937,6 +2943,22 @@ function planTrickShot(hit, dt, move) {
     if (score > bestScore) { bestScore = score; best = s; }
   });
   return best;
+}
+
+// Frames needed to glide `dist` from rest to rest at top speed `move` per frame
+function glideFrames(dist, move, dt) {
+  const a = TRICKY_ACCEL * dt * dt;
+  dist = Math.abs(dist);
+  return dist > move*move/a ? dist/move + move/a : 2 * Math.sqrt(dist/a);
+}
+
+// Speeds up and brakes gradually so the paddle glides instead of snapping
+function glideTo(dist, top, dt) {
+  const t = tricky, d = Math.abs(dist), a = TRICKY_ACCEL * dt;
+  const brake = a * (Math.sqrt(1 + 8*d/(a*dt)) - 1) / 2; // fastest speed we can still stop from
+  t.v += clamp(Math.sign(dist) * Math.min(top, brake) - t.v, -a, a);
+  if (d < 0.5 && Math.abs(t.v) <= a) { t.v = 0; return dist; }
+  return t.v * dt;
 }
 
 // Where the Tricky bot wants the centre of its paddle this frame.
@@ -2955,24 +2977,37 @@ function trickyTarget(dt, ps) {
     decay: curveDecayRate, hitter: lastHitter, obs: obstacles,
   }, t.dt, 400);
   t.path = seen;
-  if (t.wait > 0) { t.wait -= dt; return paddleB.x + getPaddleW(false)/2; }
+  if (t.wait > 0) { t.wait -= dt; return home; }
   if (seen.end !== 'bottom') { t.plan = null; return home; }
 
   const move = ps * DIFF.tricky.speedMult * t.dt;
   const now  = paddleB.x + getPaddleW(false)/2;
-  const p    = t.plan;
-  // Plan again if the ball is no longer going where we thought, or, while still
-  // bluffing, to catch up with where the opponent has moved
-  if (!p || Math.abs(p.hitX - seen.x) > 3 || (!p.go && (p.age += dt) > 10)) {
-    const plan = planTrickShot(seen, t.dt, move);
-    t.plan = plan && Object.assign(plan, { hitX: seen.x, age: 0, go: false });
+  // Stick with the chosen shot, nudging the aim as the prediction firms up. Only
+  // pick a new one if the ball changes course or the shot has gone bad.
+  let rethought = false;
+  if (t.plan) {
+    const old = t.plan, drift = Math.abs(old.hitX - seen.x);
+    if (drift > 40) t.plan = null;
+    else if (drift > (old.go && seen.frames < 14 ? 1 : 6) || (old.age += dt) > 10) {
+      const again = aimShot(old.rel, seen, t.dt, paddleWAfter(false, seen.frames * t.dt));
+      Object.assign(again, { go: old.go, picked: old.picked, bluff: old.bluff, fake: old.fake, rethought: old.rethought });
+      if (Math.abs(again.at - old.at) < 6 && seen.frames >= 14) again.at = old.at; // ignore tiny corrections until the end
+      const bad = !old.go && !old.rethought && again.score < old.picked - 40;
+      t.plan = bad ? null : again; rethought = bad;
+    }
   }
-  if (!t.plan) return seen.x;
+  if (!t.plan) {
+    t.plan = planTrickShot(seen, t.dt, move);
+    if (t.plan) { t.plan.picked = t.plan.score; t.plan.rethought = rethought; }
+  }
+  const plan = t.plan;
+  if (!plan) return seen.x;
   // Bluff the opposite angle, then slide across just in time
-  if (Math.abs(t.plan.at - now) / move + 5 >= seen.frames) t.plan.go = true;
-  if (t.plan.go) return t.plan.at;
-  const fakeCost = (Math.abs(t.plan.fake - now) + Math.abs(t.plan.at - t.plan.fake)) / move;
-  return fakeCost + 5 < seen.frames ? t.plan.fake : now;
+  if (glideFrames(plan.at - now, move, t.dt) + 5 >= seen.frames) plan.go = true;
+  if (plan.go) return plan.at;
+  const fakeCost = glideFrames(plan.fake - now, move, t.dt) + glideFrames(plan.at - plan.fake, move, t.dt);
+  if (plan.bluff === undefined) plan.bluff = fakeCost + 5 < seen.frames;
+  return plan.bluff ? plan.fake : plan.at;
 }
 
 function aiMove(dt, ps) {
@@ -3074,7 +3109,8 @@ function aiMove(dt, ps) {
   const easeFactor = difficulty === 'hard' || difficulty === 'tricky' ? 0.9 : 0.35;
   const dist    = targetX - center;
   const maxMove = as * dt;
-  const move    = Math.sign(dist) * Math.min(Math.abs(dist) * easeFactor, maxMove);
+  const move    = difficulty === 'tricky' ? glideTo(dist, as, dt)
+                : Math.sign(dist) * Math.min(Math.abs(dist) * easeFactor, maxMove);
   paddleB.x    += move;
 
   paddleB.x = clamp(paddleB.x, 0, W - pw);
