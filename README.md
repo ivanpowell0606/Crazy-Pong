@@ -140,7 +140,7 @@ Accessible from the main menu via the **SETTINGS** button.
 ## Technical Notes
 
 - Built with vanilla HTML5 Canvas, CSS, and JavaScript — no build tools or frameworks
-- Online multiplayer uses [PeerJS](https://peerjs.com/) (WebRTC) for peer-to-peer connections
+- Online multiplayer uses [PeerJS](https://peerjs.com/) (WebRTC) for peer-to-peer connections, falling back to the free [Open Relay Project](https://www.metered.ca/tools/openrelay/) TURN relay when players' networks block direct connections
 - Account data and feedback are stored in Google Sheets via Google Apps Script web apps
 - Fully compatible with sandboxed iframe environments (Google Sites) as well as standalone hosting
 - Google Analytics (G-6G72V1D95D) is used for traffic monitoring
