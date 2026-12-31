@@ -950,7 +950,8 @@ const MAX_SPEED       = 13;
 const BASE_PAD_SPD    = 7;
 const PAD_SCALE       = 0.65;
 const HITS_PER_OBS    = 6;
-const FIRST_OBS_DELAY = 42;    // first asteroid: this many frames after hit 5, about 1 s before hit 6
+const FIRST_OBS_HIT   = 4;     // first asteroid comes FIRST_OBS_DELAY frames after this hit,
+const FIRST_OBS_DELAY = 26;    // about 7 s into a round
 const FIRST_OBS_CLEAR = 150;   // and at least this far from the moving ball
 const MAX_OBS         = 4;
 const OBS_FADE        = 50;
@@ -2445,7 +2446,7 @@ function update(dt) {
   if (hitPaddle(paddleT,'top',-1))    sfx.paddle(ballSpeed);
   if (hitPaddle(paddleB,'bottom',1)) sfx.paddle(ballSpeed);
 
-  // First asteroid arrives mid-rally, a little before the 6th hit
+  // First asteroid arrives mid-rally, shortly after the 4th hit
   if (firstObsTimer > 0 && (firstObsTimer -= dt) <= 0) {
     const obs = obstacles.length < MAX_OBS ? spawnObstacle(FIRST_OBS_CLEAR) : null;
     if (obs) { obstacles.push(obs); sfx.spawn(); }
@@ -2745,7 +2746,7 @@ function ballHitsObstacle(obs) {
 // ── Register paddle hit & maybe spawn obstacle ────────────────────────────────
 function registerHit() {
   hitCount++;
-  if (hitCount === HITS_PER_OBS - 1) firstObsTimer = FIRST_OBS_DELAY;
+  if (hitCount === FIRST_OBS_HIT) firstObsTimer = FIRST_OBS_DELAY;
   if (hitCount > HITS_PER_OBS && hitCount % HITS_PER_OBS === 0 && obstacles.length < MAX_OBS) {
     const obs = spawnObstacle();
     if (obs) { obstacles.push(obs); sfx.spawn(); }

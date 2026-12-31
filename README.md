@@ -58,7 +58,7 @@ All power-ups can be individually toggled on or off in the Settings menu. Settin
 
 ## Obstacles (Asteroids)
 
-The first asteroid appears shortly after the 5th paddle hit, then another spawns at every 6th hit from the 12th on, up to a maximum of 4 at a time. Each asteroid is procedurally generated with:
+The first asteroid appears shortly after the 4th paddle hit, then another spawns at every 6th hit from the 12th on, up to a maximum of 4 at a time. Each asteroid is procedurally generated with:
 
 - A randomized polygon shape (6–9 vertices)
 - A base radius between 15–26 units
