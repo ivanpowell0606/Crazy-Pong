@@ -92,20 +92,14 @@
       background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.15);
       border-radius: calc(32px * var(--touch-scale)); touch-action: none; overflow: hidden;
     }
-    /* Fixed anchor marker — sits at the exact center (50%) and never moves,
-       since the anchor point itself is now fixed rather than touch-placed. */
-    .slide-center-mark {
-      position: absolute; left: 50%; width: 1px; top: 6px; bottom: 6px;
-      background: rgba(255,255,255,0.25); pointer-events: none;
+    /* Arrows at each end light up to show which way the paddle is going */
+    .slide-arrow {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      color: rgba(255,255,255,0.25); font-size: calc(1.2rem * var(--touch-scale)); pointer-events: none;
     }
-    /* Lighter marks at 25%/75% show where each side reaches max speed —
-       positioned as their own elements so the percentages are exact. */
-    .slide-max-mark {
-      position: absolute; width: 1px; top: 10px; bottom: 10px;
-      background: rgba(255,255,255,0.10); pointer-events: none;
-    }
-    .slide-max-mark.left  { left: 25%; }
-    .slide-max-mark.right { left: 75%; }
+    .slide-arrow.left  { left: 16px; }
+    .slide-arrow.right { right: 16px; }
+    .slide-track.going-left .slide-arrow.left, .slide-track.going-right .slide-arrow.right { color: #fff; }
     .slide-thumb {
       position: absolute; top: 4px; bottom: 4px; width: calc(44px * var(--touch-scale));
       left: 50%; transform: translateX(-50%);
@@ -562,7 +556,7 @@
         <button class="touch-btn" id="touch-right-p2">►</button>
       </div>
       <div id="slide-strip-p2" class="slide-strip">
-        <div class="slide-track"><div class="slide-max-mark left"></div><div class="slide-max-mark right"></div><div class="slide-center-mark"></div><div class="slide-thumb"></div></div>
+        <div class="slide-track"><span class="slide-arrow left">◄</span><span class="slide-arrow right">►</span><div class="slide-thumb"></div></div>
       </div>
       <canvas id="c" width="700" height="825"></canvas>
       <div id="touch-controls">
@@ -570,7 +564,7 @@
         <button class="touch-btn" id="touch-right">►</button>
       </div>
       <div id="slide-strip" class="slide-strip">
-        <div class="slide-track"><div class="slide-max-mark left"></div><div class="slide-max-mark right"></div><div class="slide-center-mark"></div><div class="slide-thumb"></div></div>
+        <div class="slide-track"><span class="slide-arrow left">◄</span><span class="slide-arrow right">►</span><div class="slide-thumb"></div></div>
       </div>
       <p id="pause-hint">SPACE · pause &nbsp;&nbsp;ESC · leave</p>
       <!-- Desktop lab bottom bar — difficulty + controls info below canvas -->
@@ -2225,45 +2219,59 @@ scaleGame();
 setTimeout(scaleGame, 100); // re-run after layout settles
 
 // ── Slide control system ────────────────────────────────────────────────────
-// The anchor is a FIXED point at the exact center of the strip (50) — it
-// never moves regardless of where a touch lands. From that fixed center,
-// each side ramps 0→max speed linearly across its own inner half (center to
-// the 25%/75% mark), then stays pinned at max for the remaining outer
-// quarter on that side. Speed is capped to exactly match button-mode's max
-// speed; it can never exceed it.
-const SLIDE_CENTER    = 50; // fixed anchor position (0–100 scale)
-const SLIDE_RAMP_HALF = 25; // distance from center to where max speed is reached
+// Only the direction the finger is moving matters, not where it is on the strip.
+// Speed builds with distance from the last turning point, and sliding back the
+// other way reverses the paddle at once. Holding still keeps it going; lifting
+// stops it. Full speed exactly matches button mode's.
+const SLIDE_TURN = 5;    // px of movement that counts as a start or a turn, not finger wobble
+const SLIDE_FULL = 30;   // px from the turning point to reach full speed
+const SLIDE_MIN  = 0.4;  // share of full speed right after a start or a turn
 
 function createSlideTrack(stripEl) {
   const trackEl = stripEl ? stripEl.querySelector('.slide-track') : null;
   const thumbEl = stripEl ? stripEl.querySelector('.slide-thumb') : null;
   const state = { value: 0, touchId: null };
   if (!trackEl) return state;
+  let dir = 0;       // -1 left, 1 right, 0 not moved yet
+  let turnX = 0;     // where this direction started
+  let farX = 0;      // furthest the finger has gone in this direction
 
-  function toPct(clientX) {
-    const rect = trackEl.getBoundingClientRect();
-    if (!rect.width) return 50;
-    return clamp(((clientX - rect.left) / rect.width) * 100, 0, 100);
+  function startAt(x) {
+    dir = 0; turnX = farX = x; state.value = 0;
+    showThumb(x);
   }
 
-  function updateValue(pct) {
-    const diff = pct - SLIDE_CENTER;
-    state.value = clamp(diff / SLIDE_RAMP_HALF, -1, 1);
-    if (thumbEl) thumbEl.style.left = pct + '%';
+  function moveTo(x) {
+    if (dir === 0) {
+      if (Math.abs(x - turnX) >= SLIDE_TURN) { dir = Math.sign(x - turnX); farX = x; }
+    } else if ((x - farX) * dir >= 0) {
+      farX = x;
+    } else if ((farX - x) * dir >= SLIDE_TURN) {
+      dir = -dir; turnX = farX; farX = x;
+    }
+    state.value = dir * clamp(Math.abs(farX - turnX) / SLIDE_FULL, SLIDE_MIN, 1);
+    showThumb(x);
+  }
+
+  function showThumb(x) {
+    const rect = trackEl.getBoundingClientRect();
+    if (thumbEl && rect.width) thumbEl.style.left = clamp((x - rect.left) / rect.width * 100, 0, 100) + '%';
+    trackEl.classList.toggle('going-left',  dir < 0);
+    trackEl.classList.toggle('going-right', dir > 0);
   }
 
   trackEl.addEventListener('touchstart', e => {
     e.preventDefault();
     const t = e.changedTouches[0];
     state.touchId = t.identifier;
-    updateValue(toPct(t.clientX));
+    startAt(t.clientX);
     trackEl.classList.add('active');
   }, { passive: false });
 
   trackEl.addEventListener('touchmove', e => {
     e.preventDefault();
     for (const t of e.changedTouches) {
-      if (t.identifier === state.touchId) updateValue(toPct(t.clientX));
+      if (t.identifier === state.touchId) moveTo(t.clientX);
     }
   }, { passive: false });
 
@@ -2273,7 +2281,7 @@ function createSlideTrack(stripEl) {
       if (t.identifier === state.touchId) {
         state.touchId = null;
         state.value   = 0;
-        trackEl.classList.remove('active');
+        trackEl.classList.remove('active', 'going-left', 'going-right');
       }
     }
   }
