@@ -108,6 +108,15 @@
       display: none;
     }
     .slide-track.active .slide-thumb { display: block; background: rgba(255,255,255,0.22); }
+    /* Outside the Lab, the bottom strip fills everything below the board.
+       The strip keeps its normal height in the layout so the board doesn't move. */
+    #slide-strip.wide { height: calc(78px * var(--touch-scale)); }
+    #slide-strip.wide .slide-track {
+      position: fixed; top: var(--slide-top, 75%); left: 8px; right: 8px;
+      bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; height: auto;
+      min-height: calc(64px * var(--touch-scale)); border-radius: 24px;
+    }
+    #slide-strip.wide .slide-thumb { width: 56px; height: 56px; bottom: auto; border-radius: 50%; transform: translate(-50%,-50%); }
     .touch-btn {
       flex: 1; padding: calc(20px * var(--touch-scale)) 0;
       background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15);
@@ -2205,7 +2214,18 @@ function scaleGame() {
   if (touchMode) {
     document.documentElement.style.setProperty('--touch-scale', s);
   }
+  placeSlideZone();
 }
+
+// Stretch the slide area from just below the board to the bottom of the screen.
+// The Lab keeps the small strip, because its buttons sit below the board.
+function placeSlideZone() {
+  const strip = document.getElementById('slide-strip');
+  strip.classList.toggle('wide', !labMode);
+  const top = canvas.getBoundingClientRect().bottom + 10;
+  strip.style.setProperty('--slide-top', top + 'px');
+}
+window.addEventListener('scroll', placeSlideZone, { passive: true });
 window.addEventListener('resize', () => {
   scaleGame();
   if (chatOpen) positionInputBar();
@@ -2236,12 +2256,12 @@ function createSlideTrack(stripEl) {
   let turnX = 0;     // where this direction started
   let farX = 0;      // furthest the finger has gone in this direction
 
-  function startAt(x) {
+  function startAt(x, y) {
     dir = 0; turnX = farX = x; state.value = 0;
-    showThumb(x);
+    showThumb(x, y);
   }
 
-  function moveTo(x) {
+  function moveTo(x, y) {
     if (dir === 0) {
       if (Math.abs(x - turnX) >= SLIDE_TURN) { dir = Math.sign(x - turnX); farX = x; }
     } else if ((x - farX) * dir >= 0) {
@@ -2250,12 +2270,16 @@ function createSlideTrack(stripEl) {
       dir = -dir; turnX = farX; farX = x;
     }
     state.value = dir * clamp(Math.abs(farX - turnX) / SLIDE_FULL, SLIDE_MIN, 1);
-    showThumb(x);
+    showThumb(x, y);
   }
 
-  function showThumb(x) {
+  function showThumb(x, y) {
     const rect = trackEl.getBoundingClientRect();
-    if (thumbEl && rect.width) thumbEl.style.left = clamp((x - rect.left) / rect.width * 100, 0, 100) + '%';
+    if (thumbEl && rect.width) {
+      thumbEl.style.left = clamp((x - rect.left) / rect.width * 100, 0, 100) + '%';
+      // The full-size area is tall, so the marker follows the finger up and down too
+      thumbEl.style.top  = stripEl.classList.contains('wide') ? clamp(y - rect.top, 0, rect.height) + 'px' : '';
+    }
     trackEl.classList.toggle('going-left',  dir < 0);
     trackEl.classList.toggle('going-right', dir > 0);
   }
@@ -2264,14 +2288,14 @@ function createSlideTrack(stripEl) {
     e.preventDefault();
     const t = e.changedTouches[0];
     state.touchId = t.identifier;
-    startAt(t.clientX);
+    startAt(t.clientX, t.clientY);
     trackEl.classList.add('active');
   }, { passive: false });
 
   trackEl.addEventListener('touchmove', e => {
     e.preventDefault();
     for (const t of e.changedTouches) {
-      if (t.identifier === state.touchId) moveTo(t.clientX);
+      if (t.identifier === state.touchId) moveTo(t.clientX, t.clientY);
     }
   }, { passive: false });
 
