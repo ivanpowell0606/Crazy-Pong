@@ -39,6 +39,12 @@ A sandbox environment for testing power-ups. Toggle any combination of effects o
 
 ---
 
+## Music
+
+Four original songs play in the background: **Neon Rush**, **Curveball**, **Afterburner**, and **Laser Grid**. Pick one and set the volume on the main menu; it loops until you pick another. The songs are generated in the browser, so there are no audio files and they work offline.
+
+---
+
 ## Power-Ups
 
 Power-ups appear on the field after the first asteroid spawns and are collected by hitting them with the ball. Up to 3 power-ups can be on the field at a time.
