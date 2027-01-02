@@ -1309,35 +1309,74 @@ function* renderSong(id, SR) {
         if (b === 23) riser(t, BAR * 2, 0.34); if (b === 24) roll(t, 0.5);
       } else { beat(); gallop(0.28); cow(0.27); cow(0.09, 1); brass(0.07, '2 x 2, 6 x 2, 10 x 2, 14 x 2'); }
     },
-    // Italo disco: bouncing octave bass and a zippy laser lead
+    // Italo disco: bouncing octave bass and a zippy laser lead. Each section has its
+    // own groove, and the last bar before every change breaks the pattern a different way.
     laser(b, t) {
       const i = (b + 3) % 4, v = (b + 7) % 8, root = ['E2', 'D2', 'C2', 'B1'][i];
       const chord = [['E4','G4','B4'], ['D4','F#4','A4'], ['E4','G4','C5'], ['D#4','F#4','B4']][i];
-      const lead = ['0 E5 2, 3 G5 2, 6 B5 4, 10 A5 1, 11 G5 1, 12 A5 2, 14 B5 2', '0 A5 2, 3 F#5 2, 6 D5 4, 10 E5 1, 11 F#5 1, 12 G5 2, 14 A5 2',
-        '0 G5 2, 3 E5 2, 6 C6 4, 10 B5 1, 11 A5 1, 12 G5 2, 14 E5 2', '0 F#5 2, 3 B5 2, 6 D#6 4, 10 C#6 1, 11 B5 1, 12 A5 2, 14 F#5 2',
-        '0 E6 2, 3 D6 2, 6 B5 4, 10 D6 1, 11 E6 1, 12 G6 2, 14 E6 2', '0 F#6 2, 3 D6 2, 6 A5 4, 10 B5 1, 11 C#6 1, 12 D6 2, 14 F#6 2',
-        '0 E6 2, 3 C6 2, 6 G5 4, 10 A5 1, 11 B5 1, 12 C6 2, 14 E6 2', '0 D#6 2, 3 F#6 2, 6 B5 4, 10 C#6 1, 11 D#6 1, 12 F#6 2, 14 D#6 2'][v];
-      const zip = (g, oct = 0) => seq(lead).forEach(([s, n, l]) => {
+      const lead = ['0 E5 2, 3 G5 2, 6 B5 4, 10 A5 1, 11 G5 1, 12 A5 2, 14 B5 2', '0 A5 4, 4 F#5 2, 6 D5 6, 12 F#5 2, 14 A5 2',
+        '0 G5 1, 2 G5 1, 4 E5 2, 6 C6 6, 12 B5 1, 13 A5 1, 14 G5 2', '0 F#5 3, 3 B5 3, 6 D#6 10',
+        '0 E6 2, 3 D6 2, 6 B5 4, 10 D6 1, 11 E6 1, 12 G6 2, 14 E6 2', '0 F#6 6, 6 D6 2, 8 A5 2, 10 D6 2, 12 F#6 4',
+        '0 E6 1, 1 D6 1, 2 C6 2, 4 G5 4, 8 C6 1, 9 D6 1, 10 E6 2, 12 G6 4', '0 F#6 3, 3 D#6 3, 6 B5 2'][v];
+      // where the groove stops in the bar that leads into a change
+      const cut = { 8: 8, 12: 12, 16: 6, 20: 8, 24: 12, 32: 8 }[b] || 16;
+      const upTo = str => seq(str).filter(([s]) => s < cut);
+      const zip = (g, oct = 0, str = lead) => seq(str).forEach(([s, n, l]) => {
         note(t + s * S, l * S * 0.9, hz(n, oct), { uni: 2, det: 10, width: 0.3, from: hz(n, oct + 1), cut: 3000, env: 3500, envDec: 0.1, q: 1.2, g, send: 0.32, vib: 0.006, r: 0.08 });
         note(t + s * S, l * S * 0.9, hz(n, oct), { wave: 'sq', pw: 0.5, cut: 5000, g: g * 0.5, send: 0.22, vib: 0.006, r: 0.07 }); });
-      const disco = g => { for (let s = 0; s < 16; s += 2) { const up = s % 4 ? 1 : 0;
-        note(t + s * S, 1.5 * S, hz(root, up), { uni: 2, det: 7, cut: 420, env: 2600, envDec: 0.08, q: 1.5, g, drive: 1.7, r: 0.02 });
-        note(t + s * S, 1.6 * S, hz(root, 0), { wave: 'sin', g: g * (up ? 1 : 0.5), r: 0.02 }); }
-        [7, 15].forEach(s => note(t + s * S, S * 0.8, hz(root, 1), { cut: 500, env: 2400, envDec: 0.06, g: g * 0.8, drive: 1.7, r: 0.02 })); };
-      const strings = (g, cut) => chord.forEach(n => note(t, BAR * 0.98, hz(n, 1), { uni: 5, det: 18, width: 1, a: 0.05, cut, g, send: 0.35, r: 0.15 }));
-      const pluck = g => { for (let s = 0; s < 16; s++) if (s % 4) note(t + s * S, S * 0.7, hz(chord[s % 3], s > 7 ? 1 : 0),
-        { wave: 'sq', pw: 0.25, cut: 2600, env: 4000, envDec: 0.05, g, pan: s % 2 ? 0.6 : -0.6, send: 0.3, dec: 0.07, sus: 0.15 }); };
-      const beat = () => { for (let s = 0; s < 16; s++) { if (s % 4 === 0) kick(t + s * S); s % 4 === 2 ? open(t + s * S, 0.28) : hat(t + s * S, s % 2 ? 0.11 : 0.16); }
-        clap(t + 4 * S, 0.6); clap(t + 12 * S, 0.6); snare(t + 4 * S, 0.25); snare(t + 12 * S, 0.25); if (b % 4 === 0) [11, 14, 15].forEach(s => clap(t + s * S, 0.4)); };
-      if (b === 0) { riser(t, BAR, 0.3); roll(t, 0.45); for (let s = 8; s < 16; s += 2) note(t + s * S, 1.5 * S, hz('B4'), { from: hz('B6'), cut: 4000, g: 0.14, send: 0.35 }); return; }
+      const bass = (g, str) => upTo(str).forEach(([s, up, l]) => {       // step, octave up (0/1), length
+        note(t + s * S, l * S * 0.8, hz(root, +up), { uni: 2, det: 7, cut: 420, env: 2600, envDec: 0.08, q: 1.5, g, drive: 1.7, r: 0.02 });
+        if (s % 4) note(t + s * S, l * S * 0.85, hz(root), { wave: 'sin', g, r: 0.02 }); });
+      const bounce = '0 0 2, 2 1 2, 4 0 2, 6 1 1, 7 1 1, 8 0 2, 10 1 2, 12 0 2, 14 1 1, 15 1 1';
+      const skip = ['0 0 3, 3 1 2, 6 0 1, 7 0 1, 10 1 2, 13 0 1, 14 1 2', '0 0 2, 3 0 2, 6 1 2, 9 0 1, 10 0 1, 11 1 2, 14 0 1, 15 1 1'][b % 2];
+      const gallop = '0 0 1, 2 1 1, 3 0 1, 4 0 1, 6 1 1, 7 0 1, 8 0 1, 10 1 1, 11 0 1, 12 0 1, 14 1 1, 15 1 1';
+      const strings = (g, cutoff, len = 16) => chord.forEach(n => note(t, len * S * 0.98, hz(n, 1), { uni: 5, det: 18, width: 1, a: 0.05, cut: cutoff, g, send: 0.35, r: 0.15 }));
+      const pluck = (g, steps) => hits(steps).filter(s => s < cut).forEach((s, k) => note(t + s * S, S * 0.7, hz(chord[k % 3], s > 7 ? 1 : 0),
+        { wave: 'sq', pw: 0.25, cut: 2600, env: 4000, envDec: 0.05, g, pan: k % 2 ? 0.6 : -0.6, send: 0.3, dec: 0.07, sus: 0.15 }));
+      const stab = (g, s, l) => chord.forEach(n => note(t + s * S, l * S, hz(n), { uni: 5, det: 20, width: 1, cut: 1400, env: 4500, envDec: 0.12, g, send: 0.35, r: 0.08 }));
+      const tom = (s, f, g = 0.6) => { let p = 0; hit('tom' + f + g, t + s * S, 0.3, x => { p += f * (1 + 0.9 * Math.exp(-x * 30)) / SR;
+        return g * Math.sin(6.2832 * p) * Math.exp(-x * 9) * Math.min(1, (0.3 - x) * 30); }, 0, 0.15); };
+      const zap = (s, n, g = 0.15) => note(t + s * S, 1.2 * S, hz(n), { from: hz(n, 2), cut: 5000, q: 1.5, g, send: 0.4, r: 0.1 });
+      const drums = (kicksAt, clapsAt, openAt, hatsAt) => {
+        hits(kicksAt).filter(s => s < cut).forEach(s => kick(t + s * S));
+        hits(clapsAt).filter(s => s < cut).forEach(s => { clap(t + s * S, 0.6); snare(t + s * S, 0.25); });
+        hits(openAt).filter(s => s < cut).forEach(s => open(t + s * S, 0.28)); hits(hatsAt).filter(s => s < cut).forEach(s => hat(t + s * S, s % 2 ? 0.11 : 0.16)); };
+      if (b === 0) { riser(t, BAR, 0.3); roll(t, 0.45); for (let s = 8; s < 16; s += 2) zap(s, 'B4', 0.14); return; }
       if (b % 8 === 1) crash(t);
-      if (b <= 8) { beat(); disco(0.28); strings(0.04, 1800); zip(0.22); }
-      else if (b <= 16) { beat(); disco(0.3); pluck(0.14); strings(0.06, 1600); if (b > 12) zip(0.13, -1); }
-      else if (b <= 24) {
-        strings(0.09, 900 + v * 400); pluck(0.06 + v * 0.008); zip(0.16); note(t, BAR, hz(root), { wave: 'tri', g: 0.3, r: 0.05 });
-        if (b > 20) for (let s = 0; s < 16; s += 4) kick(t + s * S, 0.8);
-        if (b === 23) riser(t, BAR * 2, 0.32); if (b === 24) roll(t, 0.5);
-      } else { beat(); disco(0.28); strings(0.06, 2400); pluck(0.08); zip(0.22); zip(0.05, 1); }
+      if (b <= 8) {             // drop: straight disco, opening up halfway
+        drums('x...x...x...x...', b % 2 ? '....x.......x...' : '....x.......x..x', '..x...x...x...x.', b > 4 ? 'xx.xxx.xxx.xxx.x' : 'x...x...x...x...');
+        bass(0.28, bounce); strings(0.045, 1800, cut); zip(0.22); if (b > 4) pluck(0.07, '..x..x....x..x..');
+        if (b === 8) {          // -> the band stops and toms tumble down under a falling laser run
+          zip(0.17, 0, '8 D#6 1, 9 B5 1, 10 A5 1, 11 F#5 1, 12 D#5 1, 13 B4 1, 14 A4 2'); [[8, 190], [9, 190], [10, 150], [12, 120], [13, 120], [14, 95]].forEach(([s, f]) => tom(s, f));
+        }
+      } else if (b <= 16) {     // verse: skipping bass and broken beat
+        drums(b % 2 ? 'x.....x...x.....' : 'x.....x..x......', '....x.......x...', b > 12 ? '..x...x...x...x.' : '......x.......x.', 'x.xxx.xxx.xxx.xx');
+        bass(0.3, skip); strings(0.055, 1500, cut); pluck(0.14, ['x..x..x..x..x.x.', '..xx..x...xx..x.'][b % 2]);
+        if (b > 12) zip(0.13, -1, b === 16 ? '0 F#6 3, 3 D#6 3' : lead);
+        if (b === 12) { [12, 13, 14, 15].forEach(s => clap(t + s * S, 0.35 + (s - 12) * 0.08)); zap(12, 'F#5'); zap(14, 'B5'); }   // -> quick clap run
+        if (b === 16) {         // -> three big hits, then the bass powers down
+          kick(t + 6 * S); stab(0.13, 6, 1.5); stab(0.13, 9, 1.5); kick(t + 9 * S); clap(t + 9 * S, 0.6);
+          for (let k = 0; k < 4; k++) note(t + (12 + k) * S, S, hz('B2') * Math.pow(0.75, k), { uni: 2, det: 10, from: hz('B2') * Math.pow(0.75, k - 1), cut: 1400 - k * 300, g: 0.26, drive: 1.6, send: 0.1, r: 0.03 });
+        }
+      } else if (b <= 20) {     // breather: no drums, just the tune
+        strings(0.09, 900 + v * 350); pluck(0.1, 'x.....x.....x...'); zip(0.17); note(t, BAR, hz(root), { wave: 'tri', g: 0.3, r: 0.05 });
+        if (b === 20) { [[8, 95], [10, 120], [11, 120], [12, 150], [14, 190], [15, 220]].forEach(([s, f]) => tom(s, f, 0.5)); riser(t + 8 * S, 8 * S, 0.22); }   // -> toms climb back up
+      } else if (b <= 24) {     // build: the tune chopped into shorter and shorter pieces
+        const chop = { 21: 8, 22: 8, 23: 4, 24: 2 }[b], top = chord.concat(chord.map(n => n.slice(0, -1) + (+n.slice(-1) + 1)));
+        strings(0.08, 1500 + (b - 21) * 700, cut); note(t, cut * S, hz(root), { wave: 'tri', g: 0.3, r: 0.05 });
+        for (let s = 0; s < cut; s++) if (s % chop < Math.min(chop, 6)) zip(0.13 + (b - 21) * 0.01, 1, `${s} ${top[(s % chop + (s / chop | 0)) % 6]} 1`);
+        for (let s = 0; s < cut; s += b < 23 ? 4 : 2) kick(t + s * S, 0.75);
+        for (let s = 0; s < cut; s += chop) snare(t + s * S, 0.22 + (b - 21) * 0.09);
+        if (b === 23) riser(t, BAR * 1.75, 0.32);
+        if (b === 24) { zap(12, 'B4', 0.2); zap(14, 'B5', 0.2); }                     // -> a beat of silence with two zaps
+      } else {                  // final drop: galloping bass and answering strings
+        drums(b % 4 === 2 ? 'x...x...x...x.x.' : 'x...x...x...x...', b % 2 ? '....x.......x...' : '....x..x....x...', '..x...x...x...x.', 'xx.xxx.xxx.xxx.x');
+        bass(0.28, gallop); strings(0.055, 2400, cut); zip(0.22); pluck(0.1, b % 2 ? '.x.x..xx.x.x..xx' : '..x..x..x..x..x.');
+        if (b > 28) zip(0.06, 1);
+        if (b === 32) {         // -> off-beat stabs and a climbing run back to the top
+          [8, 11, 14].forEach(s => { kick(t + s * S); stab(0.11, s, 1.8); clap(t + s * S, 0.5); }); zip(0.18, 0, '8 B4 1, 9 D#5 1, 10 F#5 1, 11 A5 1, 12 B5 1, 13 D#6 1, 14 F#6 2');
+        }
+      }
     },
     // Darksynth: snarling bass riff and a menacing lead
     black(b, t) {
