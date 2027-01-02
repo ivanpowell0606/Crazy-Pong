@@ -13,6 +13,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Crazy Pong</title>
   <meta name="description" content="Crazy Pong — the classic Pong arcade game with a twist. Featuring power-ups, obstacles, and online multiplayer, free to play in your browser.">
+  <!-- phone-install:start -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="apple-mobile-web-app-title" content="Crazy Pong">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- phone-install:end -->
   <style>
     :root { color-scheme: light; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -483,7 +491,12 @@
     <button class="btn" onclick="showOnly('2p-screen')">2 PLAYERS</button>
     <button class="mode-side-btn right" onclick="openUpdateOverlay()" id="update-mode-btn">UPDATES</button>
   </div>
-  <button class="btn" onclick="showMP()" style="border-color:#40c4ff;color:#40c4ff" onmouseover="this.style.background='#40c4ff';this.style.color='#0a0a0a'" onmouseout="this.style.background='transparent';this.style.color='#40c4ff'">MULTIPLAYER</button>
+  <div style="position:relative;display:inline-block">
+    <button class="btn" onclick="showMP()" style="border-color:#40c4ff;color:#40c4ff" onmouseover="this.style.background='#40c4ff';this.style.color='#0a0a0a'" onmouseout="this.style.background='transparent';this.style.color='#40c4ff'">MULTIPLAYER</button>
+    <!-- phone-install:start -->
+    <button class="mode-side-btn right" onclick="installApp()" id="phone-install-btn" style="display:none">INSTALL</button>
+    <!-- phone-install:end -->
+  </div>
   <button class="btn" onclick="window.location.href='/feedback.html'" style="border-color:#444;color:#555;margin-top:0.1rem;letter-spacing:0.2rem">✉ &nbsp;FEEDBACK</button>
   <button class="btn btn-back" onclick="showSettings()" style="margin-top:0.1rem;letter-spacing:0.2rem">⚙ &nbsp;SETTINGS</button>
   <div style="height:0.2rem"></div>
@@ -775,6 +788,7 @@
         <p class="stats-section-label" style="color:#4caf50">NEW FEATURES</p>
         <p>• Added a <strong style="color:#ccc">Tricky</strong> bot in VS Computer — as tough as Hard, but it bluffs its angle, banks shots off walls and asteroids, and aims for power-ups. Turn on <strong style="color:#ccc">Bot's Plan</strong> in the Lab to see the shots it's lining up.</p>
         <p>• Added the <strong style="color:#ccc">Cannon</strong> — if the ball gets stuck bouncing side to side, it stops, spins to aim, then fires toward a random player.</p>
+        <p>• You can now <strong style="color:#ccc">install</strong> the game on your phone — tap INSTALL on the main menu to add it to your home screen. It opens like an app and works offline, except for multiplayer and accounts.</p>
       </div>
 
       <div>
@@ -845,6 +859,26 @@
     <button class="acct-btn acct-btn-secondary" onclick="closeStatsOverlay()">CLOSE</button>
   </div>
 </div>
+<!-- phone-install:start -->
+<!-- ── Install overlay (shown when the browser can't open its own install prompt) ── -->
+<div id="install-overlay" class="acct-overlay" onclick="if(event.target===this)closeInstallOverlay()">
+  <div class="acct-box">
+    <p class="acct-title">INSTALL CRAZY PONG</p>
+    <p style="font-size:0.68rem;line-height:1.6;color:#888">Put the game on your home screen. It opens like an app and works offline except for multiplayer and accounts.</p>
+    <ol id="install-steps-ios" style="display:none;font-size:0.72rem;line-height:1.8;color:#aaa;padding-left:1.4rem">
+      <li>Tap your browser's <strong style="color:#fff">Share</strong> button. In Safari it may be under <strong style="color:#fff">•••</strong></li>
+      <li>Scroll down and tap <strong style="color:#fff">Add to Home Screen</strong></li>
+      <li>Tap <strong style="color:#fff">Add</strong></li>
+    </ol>
+    <ol id="install-steps-android" style="display:none;font-size:0.72rem;line-height:1.8;color:#aaa;padding-left:1.4rem">
+      <li>In Chrome, tap the <strong style="color:#fff">⋮</strong> menu</li>
+      <li>Tap <strong style="color:#fff">Add to home screen</strong> or <strong style="color:#fff">Install app</strong></li>
+      <li>Tap <strong style="color:#fff">Install</strong></li>
+    </ol>
+    <button class="acct-btn acct-btn-secondary" onclick="closeInstallOverlay()">CLOSE</button>
+  </div>
+</div>
+<!-- phone-install:end -->
 <div id="mp-disconnect-msg">CONNECTION LOST<br><span style="font-size:0.7rem;letter-spacing:0.1rem">Returning to menu…</span></div>
 
 <!-- ── Quit confirmation ── -->
@@ -4224,6 +4258,59 @@ function endGame() {
     document.getElementById('final-score').textContent = scoreT + '  ·  ' + scoreB;
   }
 }
+
+// phone-install:start
+// ── Install to home screen ────────────────────────────────────────────────────
+// sw.js keeps a saved copy of the game so the installed app opens offline.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+const isInstalledApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const isIOS     = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+                  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPads pose as Macs
+const isAndroid = /Android/.test(navigator.userAgent);
+let installPrompt = null; // Chrome's own install prompt, once it offers one
+
+function updateInstallBtn() {
+  const show = !isInstalledApp && window.top === window && (installPrompt || isIOS || isAndroid);
+  document.getElementById('phone-install-btn').style.display = show ? '' : 'none';
+}
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); // use the menu button instead of Chrome's pop-up
+  installPrompt = e;
+  updateInstallBtn();
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  closeInstallOverlay();
+  document.getElementById('phone-install-btn').style.display = 'none';
+});
+updateInstallBtn();
+
+function installApp() {
+  if (installPrompt) {
+    installPrompt.prompt();
+    installPrompt = null; // each prompt only works once
+    updateInstallBtn();
+    return;
+  }
+  document.getElementById('install-steps-ios').style.display     = isIOS ? '' : 'none';
+  document.getElementById('install-steps-android').style.display = isIOS ? 'none' : '';
+  const el = document.getElementById('install-overlay');
+  el.style.left = '0px'; el.style.top = '0px'; el.style.width = '100%'; el.style.height = '100%';
+  el.classList.add('open');
+}
+function closeInstallOverlay() {
+  document.getElementById('install-overlay').classList.remove('open');
+}
+
+// Phones keep an app in memory for days, so it may never reload by itself. When
+// it's reopened on the main menu after an hour or more, reload to get updates.
+const pageLoadedAt = Date.now();
+document.addEventListener('visibilitychange', () => {
+  if (isInstalledApp && !document.hidden && currentScreen === 'mode-screen' &&
+      Date.now() - pageLoadedAt > 3600000 && !document.querySelector('.acct-overlay.open')) location.reload();
+});
+// phone-install:end
 </script>
 </body>
 </html>
