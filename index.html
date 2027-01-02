@@ -795,7 +795,7 @@
         <p>• Added a <strong style="color:#ccc">Tricky</strong> bot in VS Computer — as tough as Hard, but it bluffs its angle, banks shots off walls and asteroids, and aims for power-ups. Turn on <strong style="color:#ccc">Bot's Plan</strong> in the Lab to see the shots it's lining up.</p>
         <p>• Added the <strong style="color:#ccc">Cannon</strong> — if the ball gets stuck bouncing side to side, it stops, spins to aim, then fires toward a random player.</p>
         <p>• You can now <strong style="color:#ccc">install</strong> the game on your phone — tap INSTALL on the main menu to add it to your home screen. It opens like an app and works offline, except for multiplayer and accounts.</p>
-        <p>• Added <strong style="color:#ccc">music</strong> — four original songs, with a new one every match. The beat drops as the countdown ends. Pick a song or change the volume on the main menu.</p>
+        <p>• Added <strong style="color:#ccc">music</strong> — four original songs that play in the background the whole time. Pick one on the main menu, or leave it on MIX to hear them all.</p>
       </div>
 
       <div>
@@ -1034,10 +1034,10 @@ function* renderSong(id, SR) {
   // Seconds per 16th note / per bar. Each 16th is a whole number of audio samples, so a
   // repeated bar is identical to the original and the loop joins perfectly.
   const S = Math.round(60 / BPM / 4 * SR) / SR, BAR = S * 16;
-  // Bar 0 is a short lead-in, then the song: it starts on its main beat (bar 1) and ends on
-  // a build-up (bars 21-24) that ramps straight back into bar 1. Bars 1-2 are played again
-  // at the end and the jump is made 2 bars in, so echoes carry cleanly across the join.
-  const LEN = Math.ceil((BARS + 3) * BAR * SR);
+  // Each song starts on its main beat (bar 1) and ends on a build-up (bars 21-24) that
+  // ramps straight back into it. Bars 1-2 are played again at the end and the jump is made
+  // 2 bars in, so echoes carry cleanly across the join.
+  const LEN = Math.ceil((BARS + 2) * BAR * SR);
   const buf = () => new Float32Array(LEN);
   const drum = [buf(), buf()], mus = [buf(), buf()], wet = buf();
   const kicks = [];
@@ -1153,7 +1153,7 @@ function* renderSong(id, SR) {
   };
   const roll = (t, g) => hits('x...x...x.x.xxxx').forEach(s => snare(t + s * S, g * (0.45 + 0.55 * s / 15)));
 
-  // ── Songs ── each returns what to play in bar b (0 = build-up, then 1..BARS)
+  // ── Songs ── each plays bar b (1..BARS) at time t
   const songs = {
     // Synthwave house: big chords, rolling bass, sing-along lead
     neon(b, t) {
@@ -1177,7 +1177,6 @@ function* renderSong(id, SR) {
         { wave: 'sq', pw: 0.3, cut, env: cut, envDec: 0.05, g, pan: s % 2 ? 0.5 : -0.5, send: 0.35, dec: 0.1, sus: 0.2 }); };
       const beat = () => { for (let s = 0; s < 16; s++) { if (s % 4 === 0) kick(t + s * S); if (s % 4 === 2) open(t + s * S, 0.24); hat(t + s * S, s % 2 ? 0.1 : 0.16); }
         clap(t + 4 * S); clap(t + 12 * S); };
-      if (b === 0) { riser(t, BAR, 0.3); roll(t, 0.5); sing('12 C5 1, 13 D#5 1, 14 F5 1, 15 G5 1', 0.15); return; }
       const part = b <= 8 ? 'drop' : b <= 16 ? 'verse' : 'break';
       if (b % 8 === 1) crash(t);
       if (part === 'break') {
@@ -1213,7 +1212,6 @@ function* renderSong(id, SR) {
         if (full && b % 4 === 0) for (let s = 0; s < 6; s++) hat(t + (14 + s / 3) * S, 0.14 + s * 0.02); };
       const choir = (g, cut) => [['F#3','A3','C#4'], ['F#3','A3','C#4'], ['F#3','A3','D4'], ['F3','G#3','C#4']][i].forEach(n =>
         note(t, BAR * 0.98, hz(n, 1), { uni: 5, det: 24, width: 1, a: 0.06, cut, g, send: 0.45, r: 0.2, vib: 0.005 }));
-      if (b === 0) { riser(t, BAR, 0.32); roll(t, 0.45); cow('0 F#5 2, 3 F#5 2, 6 A5 2, 8 F#5 2, 10 E5 2', 0.15, 0, 2000); return; }
       if (b % 8 === 1) crash(t);
       if (b <= 8) { beat(true); sub(0.3); cow(bell[i], 0.27); }
       else if (b <= 16) { beat(true); sub(0.33); choir(0.07, 1600); cow(bell[i], b > 12 ? 0.22 : 0.12, b > 12 ? 0 : -1); }
@@ -1244,7 +1242,6 @@ function* renderSong(id, SR) {
       const beat = () => { for (let s = 0; s < 16; s++) { if (s % 4 === 0) kick(t + s * S); s % 4 === 2 ? open(t + s * S, 0.24) : hat(t + s * S, s % 2 ? 0.1 : 0.15); }
         snare(t + 4 * S, 0.5); snare(t + 12 * S, 0.5); clap(t + 4 * S, 0.35); clap(t + 12 * S, 0.35);
         if (b % 4 === 0) { snare(t + 13 * S, 0.3); snare(t + 14 * S, 0.4); snare(t + 15 * S, 0.5); } };
-      if (b === 0) { riser(t, BAR, 0.3); roll(t, 0.5); note(t + 8 * S, 8 * S, hz('A4'), { uni: 3, det: 12, cut: 3000, g: 0.13, from: hz('A3'), send: 0.3 }); return; }
       if (b % 8 === 1) crash(t);
       if (b <= 8) { beat(); gallop(0.28); brass(0.07, '2 x 2, 6 x 2, 10 x 2, 14 x 2'); sing(0.2); }
       else if (b <= 16) { beat(); gallop(0.3); brass(0.11, '0 x 3, 3 x 3, 6 x 2, 10 x 2, 12 x 3'); sparkle(0.09); if (b > 12) sing(0.11, -1); }
@@ -1285,7 +1282,6 @@ function* renderSong(id, SR) {
         hits(kicksAt).filter(s => s < cut).forEach(s => kick(t + s * S));
         hits(clapsAt).filter(s => s < cut).forEach(s => { clap(t + s * S, 0.6); snare(t + s * S, 0.25); });
         hits(openAt).filter(s => s < cut).forEach(s => open(t + s * S, 0.28)); hits(hatsAt).filter(s => s < cut).forEach(s => hat(t + s * S, s % 2 ? 0.11 : 0.16)); };
-      if (b === 0) { riser(t, BAR, 0.3); roll(t, 0.45); for (let s = 8; s < 16; s += 2) zap(s, 'B4', 0.14); return; }
       if (b % 8 === 1) crash(t);
       if (b <= 8) {             // drop: straight disco, opening up halfway
         drums('x...x...x...x...', b % 2 ? '....x.......x...' : '....x.......x..x', '..x...x...x...x.', b > 4 ? 'xx.xxx.xxx.xxx.x' : 'x...x...x...x...');
@@ -1316,7 +1312,7 @@ function* renderSong(id, SR) {
       }
     },
   };
-  for (let b = 0; b < BARS + 3; b++) { songs[id](b > BARS ? b - BARS : b, b * BAR); yield; }
+  for (let b = 1; b <= BARS + 2; b++) { songs[id](b > BARS ? b - BARS : b, (b - 1) * BAR); yield; }
 
   // ── Mix: duck everything under the kick, add echo and reverb, glue it together ──
   const duck = DUCK, echoN = Math.round(S * 3 * SR), echo = [new Float32Array(echoN), new Float32Array(echoN)];
@@ -1343,27 +1339,25 @@ function* renderSong(id, SR) {
   } };
   for (let i = 0; i < LEN; i += 20000) { mix(i, Math.min(LEN, i + 20000)); yield; }
   // Blend the last few milliseconds into what comes before the loop point, so the repeat can't click
-  const a = Math.round(3 * BAR * SR), z = Math.round((BARS + 3) * BAR * SR), fade = 600;
+  const a = Math.round(2 * BAR * SR), z = Math.round((BARS + 2) * BAR * SR), fade = 600;
   for (const ch of mus) {
     for (let i = 0; i < LEN; i++) ch[i] *= 0.9 / peak;
     for (let i = 0; i < fade; i++) { const u = (i + 1) / fade; ch[z - fade + i] = ch[z - fade + i] * (1 - u) + ch[a - fade + i] * u; }
   }
-  return { L: mus[0], R: mus[1], drop: BAR, loopStart: a / SR, loopEnd: z / SR };
+  return { L: mus[0], R: mus[1], loopStart: a / SR, loopEnd: z / SR };
 }
 
-// Plays the songs: muffled in menus and while paused, full sound during play
+// One continuous background track: it never restarts, pauses or changes sound when the
+// player moves between screens. A song only changes when a new one is picked, or on MIX.
 const SONGS = { mix: 'MIX', neon: 'NEON RUSH', curve: 'CURVEBALL', after: 'AFTERBURNER', laser: 'LASER GRID' };
 const SONG_IDS = Object.keys(SONGS).filter(id => id !== 'mix');
 const MUSIC_LEVEL = 0.45;          // keeps the game's own sounds on top of the music
+const MIX_ROUNDS = 2;              // times MIX loops a song before moving on
 let musicVolume = 0.5, songPick = 'mix';
-let mixSong = SONG_IDS[Math.floor(Math.random() * SONG_IDS.length)];
-let previewUntil = 0;              // picking a song on the menu plays it at full sound for a bit
-let playing = null, songWanted = null, musicMuffled = true;
+let playing = null, upNext = null, songWanted = null;
 const madeSongs = new Map();       // id -> promise of a finished song; only the last 2 are kept
-
-const musicGain = audioCtx.createGain(), musicFilter = audioCtx.createBiquadFilter();
-musicFilter.type = 'lowpass'; musicFilter.frequency.value = 600;
-musicFilter.connect(musicGain); musicGain.connect(audioCtx.destination);
+const musicGain = audioCtx.createGain();
+musicGain.connect(audioCtx.destination);
 
 function makeSong(id) {
   if (madeSongs.has(id)) return madeSongs.get(id);
@@ -1385,76 +1379,69 @@ function makeSong(id) {
   }).then(song => {
     const buffer = audioCtx.createBuffer(2, song.L.length, 44100);
     buffer.getChannelData(0).set(song.L); buffer.getChannelData(1).set(song.R);
-    return { buffer, drop: song.drop, loopStart: song.loopStart, loopEnd: song.loopEnd };
+    return made.song = { id, buffer, loopStart: song.loopStart, loopEnd: song.loopEnd };
   });
   madeSongs.set(id, made);
   if (madeSongs.size > 2) madeSongs.delete([...madeSongs.keys()].find(k => k !== id && k !== playing?.id));
   return made;
 }
 
-// leadIn: seconds of build-up before the beat drops
-async function playSong(id, leadIn = 0) {
+function startSong(song, at) {     // from its beginning, at an exact time on the audio clock
+  const src = audioCtx.createBufferSource(), fade = audioCtx.createGain();
+  src.buffer = song.buffer; src.loop = true; src.loopStart = song.loopStart; src.loopEnd = song.loopEnd;
+  src.connect(fade); fade.connect(musicGain); src.start(at);
+  return { id: song.id, src, fade, at, round: song.loopEnd - song.loopStart };
+}
+function endSong(s, at, fadeTime) {
+  s.fade.gain.setValueAtTime(1, at - fadeTime); s.fade.gain.linearRampToValueAtTime(0, at); s.src.stop(at + 0.01);
+}
+
+// The song that's playing carries on until the new one is ready
+async function playSong(id) {
   songWanted = id;
-  if (!musicVolume) return;
-  const asked = audioCtx.currentTime;
-  if (previewUntil > asked) {      // flipping through the songs: only make the one they stop on
+  if (!madeSongs.has(id) && playing) {   // flipping through the songs: only make the one they stop on
     await new Promise(next => setTimeout(next, 300));
     if (songWanted !== id) return;
   }
   const song = await makeSong(id);
-  if (songWanted !== id || !musicVolume) return;
-  const now = audioCtx.currentTime, src = audioCtx.createBufferSource(), fade = audioCtx.createGain();
-  src.buffer = song.buffer; src.loop = true; src.loopStart = song.loopStart; src.loopEnd = song.loopEnd;
-  fade.gain.setValueAtTime(0, now); fade.gain.linearRampToValueAtTime(1, now + 0.05);
-  src.connect(fade); fade.connect(musicFilter);
-  src.start(now, Math.max(0, song.drop - Math.max(0, leadIn - (now - asked))));
-  stopSong();
-  playing = { id, src, fade };
-  if (previewUntil > now) startPreview();
-}
-function stopSong() {
-  if (!playing) return;
+  if (songWanted !== id || playing?.id === id) return;
   const now = audioCtx.currentTime;
-  playing.fade.gain.cancelScheduledValues(now); playing.fade.gain.setTargetAtTime(0, now, 0.05);
-  playing.src.stop(now + 0.4); playing = null;
+  if (upNext) { upNext.src.stop(); upNext = null; }
+  if (playing) { playing.fade.gain.cancelScheduledValues(now); endSong(playing, now + 0.05, 0.05); }
+  playing = startSong(song, now + 0.04);
 }
 
-// The beat drops as the 3-2-1 countdown ends. MIX moves to a new song every match.
-function startMatchSong() {
-  if (songPick === 'mix' && matchSongs++) mixSong = SONG_IDS[(SONG_IDS.indexOf(mixSong) + 1) % SONG_IDS.length];
-  previewUntil = 0;
-  playSong(songPick === 'mix' ? mixSong : songPick, labMode ? 0 : 1.5);
-}
-let matchSongs = 0;
-
-function updateMusicMood() {
-  const muffled = (currentScreen !== 'game-screen' || paused || mpGuestPaused) && audioCtx.currentTime >= previewUntil;
-  if (muffled === musicMuffled) return;
-  musicMuffled = muffled;
-  musicFilter.frequency.setTargetAtTime(muffled ? 600 : 20000, audioCtx.currentTime, 0.08);
-}
+// MIX: line up the next song to take over exactly where the current one would loop
+setInterval(() => {
+  const now = audioCtx.currentTime;
+  if (upNext && now >= upNext.at) { playing = upNext; upNext = null; songWanted = playing.id; }
+  if (songPick !== 'mix' || !musicVolume || !playing || upNext || songWanted !== playing.id) return;
+  const rounds = Math.max(MIX_ROUNDS, Math.ceil((now + 0.3 - playing.at) / playing.round));
+  const switchAt = playing.at + rounds * playing.round;
+  if (switchAt - now > 20) return;
+  const next = makeSong(SONG_IDS[(SONG_IDS.indexOf(playing.id) + 1) % SONG_IDS.length]);
+  if (switchAt - now < 3 && next.song) { upNext = startSong(next.song, switchAt); endSong(playing, switchAt, 0.008); }
+}, 500);
 
 function applyMusicSettings(vol, pick) {
-  const oldVolume = musicVolume, oldPick = songPick;
   if (vol >= 0 && vol <= 1) musicVolume = +vol;
   if (Object.hasOwn(SONGS, pick)) songPick = pick;
   musicGain.gain.setTargetAtTime(musicVolume * MUSIC_LEVEL, audioCtx.currentTime, 0.03);
   document.getElementById('music-slider').value = musicVolume;
   document.getElementById('song-name').textContent = SONGS[songPick];
-  if (!musicVolume) stopSong();
-  else if (!oldVolume || oldPick !== songPick || !songWanted) {
-    const id = songPick === 'mix' ? mixSong : songPick;
-    if (playing?.id !== id) playSong(id); else songWanted = id;
+  if (songPick !== 'mix' && upNext && upNext.at > audioCtx.currentTime) {   // MIX was about to change songs: call it off
+    upNext.src.stop(); upNext = null;
+    playing.fade.gain.cancelScheduledValues(0); playing.fade.gain.value = 1;
+    playing.src.stop(1e9);
+  }
+  if (musicVolume) {
+    const id = songPick !== 'mix' ? songPick : playing?.id || songWanted || SONG_IDS[Math.floor(Math.random() * SONG_IDS.length)];
+    if (id === playing?.id) songWanted = id; else if (id !== songWanted) playSong(id);
   }
   try { localStorage.setItem('crazyPongMusic', JSON.stringify([musicVolume, songPick])); } catch {}
 }
-function startPreview() {
-  previewUntil = audioCtx.currentTime + 20;
-  updateMusicMood(); setTimeout(updateMusicMood, 20100);
-}
 function changeSong(by) {
   const ids = Object.keys(SONGS);
-  if (currentScreen !== 'game-screen') startPreview();
   applyMusicSettings(musicVolume, ids[(ids.indexOf(songPick) + by + ids.length) % ids.length]);
   autoSaveSettings();
 }
@@ -2435,8 +2422,7 @@ function showOnly(id) {
   if (!inMPArea) { chatOpen = false; chatVisible = false; document.getElementById('chat-input-bar').style.display = 'none'; }
 
   // Now that all panel visibility is finalized, size the canvas against it
-  if (inGame) { scaleGame(); setTimeout(scaleGame, 50); startMatchSong(); }
-  updateMusicMood();
+  if (inGame) { scaleGame(); setTimeout(scaleGame, 50); }
 }
 const showMode       = () => { labMode = false; document.body.classList.remove('lab-active'); showOnly('mode-screen'); };
 const showDifficulty = () => showOnly('difficulty-screen');
@@ -2886,7 +2872,6 @@ function loop(ts) {
   animId = requestAnimationFrame(loop);
   const dt = Math.min((ts - lastTime) / 16.67, 2);
   lastTime = ts;
-  updateMusicMood();
   if (mpMode === 'guest') {
     sendGuestInput();
     if (!mpGuestPaused && gameState === 'playing') guestPredict(dt);
