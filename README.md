@@ -127,6 +127,9 @@ Arrow buttons appear below the canvas (and above in 2P mode for Player 2). With 
 ### Fullscreen
 A fullscreen button is available in the top-left corner of the game area during gameplay.
 
+### Install on a phone
+Tap **INSTALL** on the main menu to add the game to the home screen, where it opens like an app. On iPhone, use the browser's Share button, then **Add to Home Screen**. Everything except multiplayer and accounts works offline.
+
 ---
 
 ## Settings
@@ -146,6 +149,7 @@ Accessible from the main menu via the **SETTINGS** button.
 - Online multiplayer uses [PeerJS](https://peerjs.com/) (WebRTC) for peer-to-peer connections, falling back to the free [Open Relay Project](https://www.metered.ca/tools/openrelay/) TURN relay when players' networks block direct connections
 - Account data and feedback are stored in Google Sheets via Google Apps Script web apps
 - Fully compatible with sandboxed iframe environments (Google Sites) as well as standalone hosting
+- Installable from the browser (`manifest.webmanifest`, `icons/`). `sw.js` loads pages from the website first and falls back to a saved copy offline, so installed copies pick up new versions on their own
 - Google Analytics (G-6G72V1D95D) is used for traffic monitoring
 
 ---
