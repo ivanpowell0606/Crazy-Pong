@@ -1034,8 +1034,11 @@ function* renderSong(id, SR) {
   // Seconds per 16th note / per bar. Each 16th is a whole number of audio samples, so a
   // repeated bar is identical to the original and the loop joins perfectly.
   const S = Math.round(60 / BPM / 4 * SR) / SR, BAR = S * 16;
-  // Bar 0 is a build-up, then the loop. Its first 2 bars play again at the end,
-  // and the loop points sit 2 bars in, so echoes carry cleanly across the seam.
+  // Bar 0 is a build-up, then the song. Every song opens (bars 1-8) and closes (25-32) on
+  // the same beat, so the closing beat doubles as the opening one: after bar 32 it carries
+  // on at bar 9 and that beat is never heard twice in a row. Bars 9-10 are played again at
+  // the end and the jump is made 2 bars in, so echoes carry cleanly across the join.
+  const AGAIN = 9;
   const LEN = Math.ceil((BARS + 3) * BAR * SR);
   const buf = () => new Float32Array(LEN);
   const drum = [buf(), buf()], mus = [buf(), buf()], wet = buf();
@@ -1317,11 +1320,11 @@ function* renderSong(id, SR) {
         drums(b % 4 === 2 ? 'x...x...x...x.x.' : 'x...x...x...x...', b % 2 ? '....x.......x...' : '....x..x....x...', '..x...x...x...x.', 'xx.xxx.xxx.xxx.x');
         bass(0.28, gallop); strings(0.055, 2400, cut); zip(0.22); pluck(0.1, b % 2 ? '.x.x..xx.x.x..xx' : '..x..x..x..x..x.');
         if (b > 28) zip(0.06, 1);
-        if (b === 32) zip(0.2, 0, '8 B4 1, 9 D#5 1, 10 F#5 1, 11 A5 1, 12 B5 1, 13 D#6 1, 14 F#6 2');   // -> a climbing run, over the full beat, straight back to the top
+        if (b === 32) zip(0.2, 0, '8 B4 1, 9 D#5 1, 10 F#5 1, 11 A5 1, 12 B5 1, 13 D#6 1, 14 F#6 2');   // -> a climbing run, over the full beat, straight on into the next round
       }
     },
   };
-  for (let b = 0; b < BARS + 3; b++) { songs[id](b ? (b - 1) % BARS + 1 : 0, b * BAR); yield; }
+  for (let b = 0; b < BARS + 3; b++) { songs[id](b > BARS ? b - BARS - 1 + AGAIN : b, b * BAR); yield; }
 
   // ── Mix: duck everything under the kick, add echo and reverb, glue it together ──
   const duck = DUCK, echoN = Math.round(S * 3 * SR), echo = [new Float32Array(echoN), new Float32Array(echoN)];
@@ -1348,7 +1351,7 @@ function* renderSong(id, SR) {
   } };
   for (let i = 0; i < LEN; i += 20000) { mix(i, Math.min(LEN, i + 20000)); yield; }
   // Blend the last few milliseconds into what comes before the loop point, so the repeat can't click
-  const a = Math.round(3 * BAR * SR), z = Math.round((BARS + 3) * BAR * SR), fade = 600;
+  const a = Math.round((AGAIN + 2) * BAR * SR), z = Math.round((BARS + 3) * BAR * SR), fade = 600;
   for (const ch of mus) {
     for (let i = 0; i < LEN; i++) ch[i] *= 0.9 / peak;
     for (let i = 0; i < fade; i++) { const u = (i + 1) / fade; ch[z - fade + i] = ch[z - fade + i] * (1 - u) + ch[a - fade + i] * u; }
