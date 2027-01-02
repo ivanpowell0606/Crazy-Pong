@@ -511,7 +511,7 @@
   </div>
   <div class="volume-row">🔊 Sound &nbsp;<input type="range" id="vol-slider" min="0" max="1" step="0.05" value="0.4" style="width:100px"></div>
   <div class="volume-row">🎵 Music &nbsp;<input type="range" id="music-slider" aria-label="Music volume" min="0" max="1" step="0.05" value="0.5" style="width:100px"></div>
-  <div class="volume-row" style="gap:0.1rem;margin-top:-0.5rem"><button class="song-btn" onclick="changeSong(-1)" aria-label="Previous song">◀</button><span id="song-name">MIX</span><button class="song-btn" onclick="changeSong(1)" aria-label="Next song">▶</button></div>
+  <div class="volume-row" style="gap:0.1rem;margin-top:-0.5rem"><button class="song-btn" onclick="changeSong(-1)" aria-label="Previous song">◀</button><span id="song-name">NEON RUSH</span><button class="song-btn" onclick="changeSong(1)" aria-label="Next song">▶</button></div>
 </div>
 
 <div id="difficulty-screen" class="screen" style="display:none">
@@ -795,7 +795,7 @@
         <p>• Added a <strong style="color:#ccc">Tricky</strong> bot in VS Computer — as tough as Hard, but it bluffs its angle, banks shots off walls and asteroids, and aims for power-ups. Turn on <strong style="color:#ccc">Bot's Plan</strong> in the Lab to see the shots it's lining up.</p>
         <p>• Added the <strong style="color:#ccc">Cannon</strong> — if the ball gets stuck bouncing side to side, it stops, spins to aim, then fires toward a random player.</p>
         <p>• You can now <strong style="color:#ccc">install</strong> the game on your phone — tap INSTALL on the main menu to add it to your home screen. It opens like an app and works offline, except for multiplayer and accounts.</p>
-        <p>• Added <strong style="color:#ccc">music</strong> — four original songs that play in the background the whole time. Pick one on the main menu, or leave it on MIX to hear them all.</p>
+        <p>• Added <strong style="color:#ccc">music</strong> — Neon Rush, Curveball, Afterburner and Laser Grid. Pick your favorite on the main menu.</p>
       </div>
 
       <div>
@@ -1350,13 +1350,11 @@ function* renderSong(id, SR) {
 }
 
 // One continuous background track: it never restarts, pauses or changes sound when the
-// player moves between screens. A song only changes when a new one is picked, or on MIX.
-const SONGS = { mix: 'MIX', neon: 'NEON RUSH', curve: 'CURVEBALL', after: 'AFTERBURNER', laser: 'LASER GRID' };
-const SONG_IDS = Object.keys(SONGS).filter(id => id !== 'mix');
+// player moves between screens. One song loops until the player picks another.
+const SONGS = { neon: 'NEON RUSH', curve: 'CURVEBALL', after: 'AFTERBURNER', laser: 'LASER GRID' };
 const MUSIC_LEVEL = 0.45;          // keeps the game's own sounds on top of the music
-const MIX_ROUNDS = 2;              // times MIX loops a song before moving on
-let musicVolume = 0.5, songPick = 'mix';
-let playing = null, upNext = null, songWanted = null;
+let musicVolume = 0.5, songPick = 'neon';
+let playing = null, songWanted = null;
 const madeSongs = new Map();       // id -> promise of a finished song; only the last 2 are kept
 const musicGain = audioCtx.createGain();
 musicGain.connect(audioCtx.destination);
@@ -1392,7 +1390,7 @@ function startSong(song, at) {     // from its beginning, at an exact time on th
   const src = audioCtx.createBufferSource(), fade = audioCtx.createGain();
   src.buffer = song.buffer; src.loop = true; src.loopStart = song.loopStart; src.loopEnd = song.loopEnd;
   src.connect(fade); fade.connect(musicGain); src.start(at);
-  return { id: song.id, src, fade, at, round: song.loopEnd - song.loopStart };
+  return { id: song.id, src, fade };
 }
 function endSong(s, at, fadeTime) {
   s.fade.gain.setValueAtTime(1, at - fadeTime); s.fade.gain.linearRampToValueAtTime(0, at); s.src.stop(at + 0.01);
@@ -1408,22 +1406,9 @@ async function playSong(id) {
   const song = await makeSong(id);
   if (songWanted !== id || playing?.id === id) return;
   const now = audioCtx.currentTime;
-  if (upNext) { upNext.src.stop(); upNext = null; }
-  if (playing) { playing.fade.gain.cancelScheduledValues(now); endSong(playing, now + 0.05, 0.05); }
+  if (playing) endSong(playing, now + 0.05, 0.05);
   playing = startSong(song, now + 0.04);
 }
-
-// MIX: line up the next song to take over exactly where the current one would loop
-setInterval(() => {
-  const now = audioCtx.currentTime;
-  if (upNext && now >= upNext.at) { playing = upNext; upNext = null; songWanted = playing.id; }
-  if (songPick !== 'mix' || !musicVolume || !playing || upNext || songWanted !== playing.id) return;
-  const rounds = Math.max(MIX_ROUNDS, Math.ceil((now + 0.3 - playing.at) / playing.round));
-  const switchAt = playing.at + rounds * playing.round;
-  if (switchAt - now > 20) return;
-  const next = makeSong(SONG_IDS[(SONG_IDS.indexOf(playing.id) + 1) % SONG_IDS.length]);
-  if (switchAt - now < 3 && next.song) { upNext = startSong(next.song, switchAt); endSong(playing, switchAt, 0.008); }
-}, 500);
 
 function applyMusicSettings(vol, pick) {
   if (vol >= 0 && vol <= 1) musicVolume = +vol;
@@ -1431,14 +1416,8 @@ function applyMusicSettings(vol, pick) {
   musicGain.gain.setTargetAtTime(musicVolume * MUSIC_LEVEL, audioCtx.currentTime, 0.03);
   document.getElementById('music-slider').value = musicVolume;
   document.getElementById('song-name').textContent = SONGS[songPick];
-  if (songPick !== 'mix' && upNext && upNext.at > audioCtx.currentTime) {   // MIX was about to change songs: call it off
-    upNext.src.stop(); upNext = null;
-    playing.fade.gain.cancelScheduledValues(0); playing.fade.gain.value = 1;
-    playing.src.stop(1e9);
-  }
   if (musicVolume) {
-    const id = songPick !== 'mix' ? songPick : playing?.id || songWanted || SONG_IDS[Math.floor(Math.random() * SONG_IDS.length)];
-    if (id === playing?.id) songWanted = id; else if (id !== songWanted) playSong(id);
+    if (songPick === playing?.id) songWanted = songPick; else if (songPick !== songWanted) playSong(songPick);
   }
   try { localStorage.setItem('crazyPongMusic', JSON.stringify([musicVolume, songPick])); } catch {}
 }
