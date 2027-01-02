@@ -102,7 +102,7 @@ The following settings sync automatically to your account whenever changed:
 Click **STATS** on the main menu to view your record. Stats are tracked separately per difficulty and game mode:
 
 **VS Computer:**
-- Wins, losses, and win rate per difficulty (Easy / Medium / Hard)
+- Wins, losses, and win rate per difficulty (Easy / Medium / Hard / Tricky)
 
 **Multiplayer:**
 - Overall wins, losses, and win rate
@@ -122,7 +122,7 @@ Click **STATS** on the main menu to view your record. Stats are tracked separate
 | Chat (MP) | T | T |
 
 ### Touch / Mobile
-Arrow buttons appear below the canvas (and above in 2P mode for Player 2). Touch mode activates automatically when the screen is tapped; keyboard mode restores when any key is pressed. On touchscreen laptops both modes are available and switch dynamically.
+Arrow buttons appear below the canvas (and above in 2P mode for Player 2). With **Slide** selected in Settings, slide anywhere below the board instead: the paddle follows your finger's direction and stops when you lift it. Touch mode activates automatically when the screen is tapped; keyboard mode restores when any key is pressed. On touchscreen laptops both modes are available and switch dynamically.
 
 ### Fullscreen
 A fullscreen button is available in the top-left corner of the game area during gameplay.

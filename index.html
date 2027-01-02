@@ -767,7 +767,31 @@
 <div id="update-overlay" class="acct-overlay" onclick="if(event.target===this)closeUpdateOverlay()">
   <div class="acct-box" style="max-width:440px;max-height:80vh;overflow-y:auto">
     <p class="acct-title">PATCH NOTES</p>
-    <p style="font-size:0.55rem;color:#444;letter-spacing:0.08rem;margin-top:-0.6rem">AUGUST 12, 2026</p>
+    <p style="font-size:0.55rem;color:#444;letter-spacing:0.08rem;margin-top:-0.6rem">JANUARY 1, 2027</p>
+
+    <div style="display:flex;flex-direction:column;gap:0.9rem;font-size:0.68rem;line-height:1.6;color:#888">
+
+      <div>
+        <p class="stats-section-label" style="color:#4caf50">NEW FEATURES</p>
+        <p>• Added a <strong style="color:#ccc">Tricky</strong> bot in VS Computer — as tough as Hard, but it bluffs its angle, banks shots off walls and asteroids, and aims for power-ups. Turn on <strong style="color:#ccc">Bot's Plan</strong> in the Lab to see the shots it's lining up.</p>
+        <p>• Added the <strong style="color:#ccc">Cannon</strong> — if the ball gets stuck bouncing side to side, it stops, spins to aim, then fires toward a random player.</p>
+      </div>
+
+      <div>
+        <p class="stats-section-label" style="color:#40c4ff">CHANGES</p>
+        <p>• The first asteroid now appears about 3 seconds sooner.</p>
+        <p>• <strong style="color:#ccc">Slide Control</strong> now works anywhere below the board and follows your finger's direction — slide the other way and your paddle reverses right away.</p>
+      </div>
+
+      <div>
+        <p class="stats-section-label" style="color:#f44336">BUG FIXES</p>
+        <p>• Fixed multiplayer getting stuck on "Connecting…" for players on different networks.</p>
+      </div>
+
+    </div>
+
+    <hr class="acct-divider">
+    <p style="font-size:0.55rem;color:#444;letter-spacing:0.08rem">AUGUST 12, 2026</p>
 
     <div style="display:flex;flex-direction:column;gap:0.9rem;font-size:0.68rem;line-height:1.6;color:#888">
 
@@ -809,6 +833,7 @@
       <div id="stats-ai-easy"   class="stats-row"><span class="stat-label">EASY</span><span class="stat-val">—</span></div>
       <div id="stats-ai-medium" class="stats-row"><span class="stat-label">MEDIUM</span><span class="stat-val">—</span></div>
       <div id="stats-ai-hard"   class="stats-row"><span class="stat-label">HARD</span><span class="stat-val">—</span></div>
+      <div id="stats-ai-tricky" class="stats-row"><span class="stat-label">TRICKY</span><span class="stat-val">—</span></div>
       <hr class="acct-divider">
       <p class="stats-section-label">MULTIPLAYER</p>
       <div id="stats-mp-record" class="stats-row"><span class="stat-label">RECORD</span><span class="stat-val">—</span></div>
@@ -4140,6 +4165,7 @@ async function loadAndShowStats() {
   document.getElementById('stats-ai-easy').querySelector('.stat-val').innerHTML   = fmtAI('easy');
   document.getElementById('stats-ai-medium').querySelector('.stat-val').innerHTML = fmtAI('medium');
   document.getElementById('stats-ai-hard').querySelector('.stat-val').innerHTML   = fmtAI('hard');
+  document.getElementById('stats-ai-tricky').querySelector('.stat-val').innerHTML = fmtAI('tricky');
 
   const mp = s.mp || { w:0, l:0 };
   const mpTotal = mp.w + mp.l;
