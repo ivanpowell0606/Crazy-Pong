@@ -1030,15 +1030,13 @@ function* renderSong(id, SR) {
 
   // Beats per minute, and how hard the music ducks under each kick
   const [BPM, DUCK] = { neon: [138, 0.8], curve: [134, 0.6], after: [155, 0.65], laser: [132, 0.7] }[id];
-  const BARS = 32;
+  const BARS = 24;
   // Seconds per 16th note / per bar. Each 16th is a whole number of audio samples, so a
   // repeated bar is identical to the original and the loop joins perfectly.
   const S = Math.round(60 / BPM / 4 * SR) / SR, BAR = S * 16;
-  // Bar 0 is a build-up, then the song. Every song opens (bars 1-8) and closes (25-32) on
-  // the same beat, so the closing beat doubles as the opening one: after bar 32 it carries
-  // on at bar 9 and that beat is never heard twice in a row. Bars 9-10 are played again at
-  // the end and the jump is made 2 bars in, so echoes carry cleanly across the join.
-  const AGAIN = 9;
+  // Bar 0 is a short lead-in, then the song: it starts on its main beat (bar 1) and ends on
+  // a build-up (bars 21-24) that ramps straight back into bar 1. Bars 1-2 are played again
+  // at the end and the jump is made 2 bars in, so echoes carry cleanly across the join.
   const LEN = Math.ceil((BARS + 3) * BAR * SR);
   const buf = () => new Float32Array(LEN);
   const drum = [buf(), buf()], mus = [buf(), buf()], wet = buf();
@@ -1180,7 +1178,7 @@ function* renderSong(id, SR) {
       const beat = () => { for (let s = 0; s < 16; s++) { if (s % 4 === 0) kick(t + s * S); if (s % 4 === 2) open(t + s * S, 0.24); hat(t + s * S, s % 2 ? 0.1 : 0.16); }
         clap(t + 4 * S); clap(t + 12 * S); };
       if (b === 0) { riser(t, BAR, 0.3); roll(t, 0.5); sing('12 C5 1, 13 D#5 1, 14 F5 1, 15 G5 1', 0.15); return; }
-      const part = b <= 8 ? 'drop' : b <= 16 ? 'verse' : b <= 24 ? 'break' : 'drop2';
+      const part = b <= 8 ? 'drop' : b <= 16 ? 'verse' : 'break';
       if (b % 8 === 1) crash(t);
       if (part === 'break') {
         chord.forEach(n => note(t, BAR * 0.98, hz(n, 1), { uni: 5, det: 20, width: 1, a: 0.05, cut: 700 + (b - 17) * 550, g: 0.1, send: 0.4, r: 0.2 }));
@@ -1192,7 +1190,7 @@ function* renderSong(id, SR) {
       } else {
         beat(); bass(0.3);
         if (part === 'verse') { arp(0.11, 2200); stabs(0.045, 900); if (b > 12) sing(lead[b - 9], 0.1, -1); if (b === 16) roll(t, 0.4); }
-        else { stabs(0.085, 1800); sing(lead[(b - 1) % 8], 0.19); if (part === 'drop2') { arp(0.07, 3000); sing(lead[(b - 1) % 8], 0.06, 1); } }
+        else { stabs(0.085, 1800); sing(lead[(b - 1) % 8], 0.19); }
       }
     },
     // Drift phonk: distorted sliding bass and a cowbell hook
@@ -1219,11 +1217,11 @@ function* renderSong(id, SR) {
       if (b % 8 === 1) crash(t);
       if (b <= 8) { beat(true); sub(0.3); cow(bell[i], 0.27); }
       else if (b <= 16) { beat(true); sub(0.33); choir(0.07, 1600); cow(bell[i], b > 12 ? 0.22 : 0.12, b > 12 ? 0 : -1); }
-      else if (b <= 24) {
+      else {
         choir(0.11, 800 + (b - 17) * 350); cow(bell[i], 0.17, 0, 1500 + (b - 17) * 500);
         if (b > 20) beat(false); if (b === 23) riser(t, BAR * 2, 0.34); if (b === 24) roll(t, 0.45);
         if (b <= 20) note(t, BAR, hz(root, 1), { wave: 'sin', g: 0.35, drive: 2, r: 0.1 });
-      } else { beat(true); sub(0.33); choir(0.06, 2400); cow(bell[i], 0.27); cow(bell[i], 0.1, 1); }
+      }
     },
     // Eurobeat racer: galloping bass, brass stabs, nonstop lead
     after(b, t) {
@@ -1250,11 +1248,11 @@ function* renderSong(id, SR) {
       if (b % 8 === 1) crash(t);
       if (b <= 8) { beat(); gallop(0.28); brass(0.07, '2 x 2, 6 x 2, 10 x 2, 14 x 2'); sing(0.2); }
       else if (b <= 16) { beat(); gallop(0.3); brass(0.11, '0 x 3, 3 x 3, 6 x 2, 10 x 2, 12 x 3'); sparkle(0.09); if (b > 12) sing(0.11, -1); }
-      else if (b <= 24) {
+      else {
         brass(0.1, '0 x 16'); note(t, BAR, hz(root), { wave: 'tri', g: 0.34, r: 0.05 }); sing(0.15); sparkle(0.03 + v * 0.008);
         if (b > 20) for (let s = 0; s < 16; s += 4) kick(t + s * S, 0.8);
         if (b === 23) riser(t, BAR * 2, 0.32); if (b === 24) roll(t, 0.5);
-      } else { beat(); gallop(0.28); brass(0.08, '2 x 2, 6 x 2, 10 x 2, 14 x 2'); sing(0.2); sing(0.06, 1); sparkle(0.06); }
+      }
     },
     // Italo disco: bouncing octave bass and a zippy laser lead. Each section has its
     // own groove, and the last bar before every change breaks the pattern a different way.
@@ -1276,7 +1274,6 @@ function* renderSong(id, SR) {
         if (s % 4) note(t + s * S, l * S * 0.85, hz(root), { wave: 'sin', g, r: 0.02 }); });
       const bounce = '0 0 2, 2 1 2, 4 0 2, 6 1 1, 7 1 1, 8 0 2, 10 1 2, 12 0 2, 14 1 1, 15 1 1';
       const skip = ['0 0 3, 3 1 2, 6 0 1, 7 0 1, 10 1 2, 13 0 1, 14 1 2', '0 0 2, 3 0 2, 6 1 2, 9 0 1, 10 0 1, 11 1 2, 14 0 1, 15 1 1'][b % 2];
-      const gallop = '0 0 1, 2 1 1, 3 0 1, 4 0 1, 6 1 1, 7 0 1, 8 0 1, 10 1 1, 11 0 1, 12 0 1, 14 1 1, 15 1 1';
       const strings = (g, cutoff, len = 16) => chord.forEach(n => note(t, len * S * 0.98, hz(n, 1), { uni: 5, det: 18, width: 1, a: 0.05, cut: cutoff, g, send: 0.35, r: 0.15 }));
       const pluck = (g, steps) => hits(steps).filter(s => s < cut).forEach((s, k) => note(t + s * S, S * 0.7, hz(chord[k % 3], s > 7 ? 1 : 0),
         { wave: 'sq', pw: 0.25, cut: 2600, env: 4000, envDec: 0.05, g, pan: k % 2 ? 0.6 : -0.6, send: 0.3, dec: 0.07, sus: 0.15 }));
@@ -1308,23 +1305,18 @@ function* renderSong(id, SR) {
       } else if (b <= 20) {     // breather: no drums, just the tune
         strings(0.09, 900 + v * 350); pluck(0.1, 'x.....x.....x...'); zip(0.17); note(t, BAR, hz(root), { wave: 'tri', g: 0.3, r: 0.05 });
         if (b === 20) { [[8, 95], [10, 120], [11, 120], [12, 150], [14, 190], [15, 220]].forEach(([s, f]) => tom(s, f, 0.5)); riser(t + 8 * S, 8 * S, 0.22); }   // -> toms climb back up
-      } else if (b <= 24) {     // build: the groove fades back in while the opening hook climbs, one step higher each bar
+      } else {     // build: the groove fades back in while the opening hook climbs, one step higher each bar
         const k = b - 21, climb = ['0 B5 2, 3 D6 2, 6 E6 4, 10 D6 1, 11 B5 1, 12 G5 2, 14 A5 2', '0 A5 2, 3 D6 2, 6 F#6 4, 10 E6 1, 11 D6 1, 12 A5 2, 14 B5 2',
           '0 C6 2, 3 E6 2, 6 G6 4, 10 F#6 1, 11 E6 1, 12 C6 2, 14 D6 2', '0 D#6 2, 3 F#6 2, 6 B6 4, 10 A6 1, 11 F#6 1, 12 D#6 1, 13 E6 1, 14 F#6 2'][k];
         drums('x...x...x...x...', ['............x...', '....x.......x...', '....x.......x.xx', '................'][k], k ? '..x...x...x...x.' : '', k > 1 ? 'xx.xxx.xxx.xxx.x' : 'x...x...x...x...');
         bass(0.17 + k * 0.035, bounce, 0.35 + k * 0.2); strings(0.05 + k * 0.008, 1100 + k * 500, cut);
         pluck(0.05 + k * 0.02, ['x.....x.....x...', '..x..x....x..x..', '..x..x..x..x..x.', '.x.x..xx.x.x..xx'][k]); zip(0.15 + k * 0.015, 0, climb); if (k > 1) zip(0.07, -1, climb);
         if (b === 23) { riser(t, BAR * 2, 0.32); [8, 10, 12, 14].forEach(s => snare(t + s * S, 0.1 + s * 0.012)); }
-        if (b === 24) for (let s = 0; s < 16; s += s < 8 ? 2 : 1) snare(t + s * S, 0.13 + s * 0.016);   // -> snare roll; kick and bass drop out just before the last part
-      } else {                  // final drop: galloping bass and answering strings
-        drums(b % 4 === 2 ? 'x...x...x...x.x.' : 'x...x...x...x...', b % 2 ? '....x.......x...' : '....x..x....x...', '..x...x...x...x.', 'xx.xxx.xxx.xxx.x');
-        bass(0.28, gallop); strings(0.055, 2400, cut); zip(0.22); pluck(0.1, b % 2 ? '.x.x..xx.x.x..xx' : '..x..x..x..x..x.');
-        if (b > 28) zip(0.06, 1);
-        if (b === 32) zip(0.2, 0, '8 B4 1, 9 D#5 1, 10 F#5 1, 11 A5 1, 12 B5 1, 13 D#6 1, 14 F#6 2');   // -> a climbing run, over the full beat, straight on into the next round
+        if (b === 24) for (let s = 0; s < 16; s += s < 8 ? 2 : 1) snare(t + s * S, 0.13 + s * 0.016);   // -> snare roll; kick and bass drop out just before the main beat returns
       }
     },
   };
-  for (let b = 0; b < BARS + 3; b++) { songs[id](b > BARS ? b - BARS - 1 + AGAIN : b, b * BAR); yield; }
+  for (let b = 0; b < BARS + 3; b++) { songs[id](b > BARS ? b - BARS : b, b * BAR); yield; }
 
   // ── Mix: duck everything under the kick, add echo and reverb, glue it together ──
   const duck = DUCK, echoN = Math.round(S * 3 * SR), echo = [new Float32Array(echoN), new Float32Array(echoN)];
@@ -1351,7 +1343,7 @@ function* renderSong(id, SR) {
   } };
   for (let i = 0; i < LEN; i += 20000) { mix(i, Math.min(LEN, i + 20000)); yield; }
   // Blend the last few milliseconds into what comes before the loop point, so the repeat can't click
-  const a = Math.round((AGAIN + 2) * BAR * SR), z = Math.round((BARS + 3) * BAR * SR), fade = 600;
+  const a = Math.round(3 * BAR * SR), z = Math.round((BARS + 3) * BAR * SR), fade = 600;
   for (const ch of mus) {
     for (let i = 0; i < LEN; i++) ch[i] *= 0.9 / peak;
     for (let i = 0; i < fade; i++) { const u = (i + 1) / fade; ch[z - fade + i] = ch[z - fade + i] * (1 - u) + ch[a - fade + i] * u; }
